@@ -121,7 +121,8 @@ func TestProgressWithoutTerminal(t *testing.T) {
 
 func TestProgressInTerminal(t *testing.T) {
 	var b bytes.Buffer
-	p := &Progress{s: newScreen(&b, 60, Colors{}), live: true}
+	p := &Progress{s: newScreen(&b, 60, Colors{})}
+	p.s.terminal = true
 	p.Start("Taking a look", "3 sessions", []string{"Security", "Cost"}, "Choosing what matters")
 	b.Reset()
 	p.Finish("Cost", strings.Repeat("long\nreason ", 20), true)

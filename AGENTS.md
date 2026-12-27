@@ -14,7 +14,7 @@ Guidance for AI coding agents working in `github.com/cot-intelligence/cli`. See 
 - Only `internal/agent` knows an agent's file format. Everything else works on `internal/session`.
 - Tests must not read the machine's own sessions. Pass an `analysis.Machine`, as `internal/cli` tests do.
 - `internal/ui` is the only place that knows about colors and widths. No emoji, gradients, side bars or animation, and nothing that only color tells apart.
-- The logo is drawn in `internal/ui/logo.go`. Use only characters that every terminal font has, and look at a change in a wide, an 80 by 24 and a light terminal, with full color and with 256 colors.
+- The logo is drawn in `internal/ui/logo.go`. Every page starts with it, through `Screen.Header` or `Screen.Masthead`, in the same place. Use only characters that every terminal font has, and look at a change in a wide, an 80 by 24 and a light terminal, with full color and with 256 colors.
 - Keep it simple to use: `cot` alone must be enough. Never make someone type a command or remember a name to go on. A command that is printed for scripts repeats the scope flags and names this program, since the full app is also called `cot`.
 - One look and one key: a finding is only worth showing with a fix that `cot` can make itself. Only `internal/change` writes to a person's setup. It only adds, only makes settings stricter, and undo restores the file byte for byte; keep the tests that prove it.
 - A fix is written by an agent that read untrusted text. `change.Check` decides what is allowed; never bypass it. Test a new kind of permission rule with Claude Code itself: "Bash(git push*--force*)" misses "git -C dir push --force".

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"charm.land/fang/v2"
 	"github.com/spf13/cobra"
@@ -32,7 +33,19 @@ func run(ctx context.Context, a *app, args []string, stdout, stderr io.Writer) e
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
+	if asksForHelp(args) {
+		// fang writes the help itself, and has no place for a logo.
+		page := ui.NewScreen(stdout)
+		page.Header("Help", root.Short)
+		if err := page.Flush(); err != nil {
+			return err
+		}
+	}
 	return fang.Execute(ctx, root, fang.WithColorSchemeFunc(ui.HelpColors), fang.WithoutVersion(), fang.WithoutManpage())
+}
+
+func asksForHelp(args []string) bool {
+	return slices.Contains(args, "--help") || slices.Contains(args, "-h") || len(args) > 0 && args[0] == "help"
 }
 
 func newRootCmd(a *app) *cobra.Command {

@@ -177,3 +177,18 @@ func TestEverythingFits(t *testing.T) {
 	}
 	s.shows("› ○ Habit number 29 ")
 }
+
+func TestTheLogoStaysInPlace(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {100, 34}, {140, 40}} {
+		s := open(t, size[0], size[1], 12)
+		head := func() string {
+			return strings.Join(strings.Split(s.m.View().Content, "\n")[:2], "\n")
+		}
+		want := head()
+		for _, key := range []string{"down", "w", "down", "down", "esc"} {
+			if got := s.press(key).m; head() != want {
+				t.Errorf("%v: %q moved the logo:\n%s", size, key, ansi.Strip(got.View().Content))
+			}
+		}
+	}
+}

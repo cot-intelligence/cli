@@ -6,14 +6,12 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/term"
 )
 
 // Progress shows the steps of a long task. In a terminal it is a list whose
 // steps are ticked off, and elsewhere a line for each step as it finishes.
 type Progress struct {
 	s     *Screen
-	live  bool
 	steps []step
 	last  string
 	// drawn is how many lines of the list are on the screen.
@@ -29,8 +27,7 @@ const stepWidth = 24
 
 // NewProgress returns a Progress that writes to out.
 func NewProgress(out io.Writer) *Progress {
-	file, ok := out.(term.File)
-	return &Progress{s: NewScreen(out), live: ok && term.IsTerminal(file.Fd())}
+	return &Progress{s: NewScreen(out)}
 }
 
 // Start says what is about to happen, and in which steps. After them, last
@@ -41,8 +38,7 @@ func (p *Progress) Start(title, about string, steps []string, last string) {
 		p.steps = append(p.steps, step{name: name})
 	}
 	p.s.Space()
-	p.s.Masthead(Masthead{Title: title, About: about}, p.live)
-	p.s.Space()
+	p.s.Header(title, about)
 	p.write()
 	p.draw()
 }
@@ -52,7 +48,7 @@ func (p *Progress) Finish(name, result string, failed bool) {
 	for i := range p.steps {
 		if p.steps[i].name == name {
 			p.steps[i] = step{name, result, true, failed}
-			if !p.live {
+			if !p.s.terminal {
 				p.row(p.steps[i])
 				p.write()
 			}
@@ -62,7 +58,7 @@ func (p *Progress) Finish(name, result string, failed bool) {
 }
 
 func (p *Progress) draw() {
-	if !p.live {
+	if !p.s.terminal {
 		return
 	}
 	if p.drawn > 0 {

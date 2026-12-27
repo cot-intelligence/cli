@@ -199,8 +199,8 @@ func (m model) undo() model {
 
 // View implements tea.Model.
 func (m model) View() tea.View {
-	foot := m.foot()
-	room := max(1, m.height-len(foot))
+	head, foot := m.head(), m.foot()
+	room := max(1, m.height-len(head)-len(foot))
 	var body []string
 	if m.more {
 		all := m.everything()
@@ -208,7 +208,8 @@ func (m model) View() tea.View {
 	} else {
 		body = m.overview(room)
 	}
-	body = body[:min(len(body), room)]
+	body = append(head, body[:min(len(body), room)]...)
+	room += len(head)
 	// The keys stay at the bottom, wherever the text ends.
 	for len(body) < room {
 		body = append(body, "")
@@ -216,6 +217,15 @@ func (m model) View() tea.View {
 	view := tea.NewView(strings.Join(append(body, foot...), "\n"))
 	view.AltScreen = true
 	return view
+}
+
+// head is the same whatever is under it, and stays when that scrolls.
+func (m model) head() []string {
+	page := ui.NewPage(min(m.width, readable), m.colors)
+	page.Space()
+	page.Masthead(ui.Masthead{Title: m.summary(), Done: m.fixed(), Total: len(m.Findings), About: m.About + ", " + m.Extent}, m.height >= tall)
+	page.Space()
+	return strings.Split(strings.TrimSuffix(page.String(), "\n"), "\n")
 }
 
 // foot keeps a line free for the message, so that nothing moves when there is one.
@@ -258,7 +268,7 @@ func (m model) lastScroll() int {
 	if !m.more {
 		return 0
 	}
-	return max(0, len(m.everything())-(m.height-len(m.foot())))
+	return max(0, len(m.everything())-(m.height-len(m.head())-len(m.foot())))
 }
 
 const (
@@ -280,17 +290,12 @@ func (m model) overview(room int) []string {
 		width, beside = min(m.width, widest), true
 	}
 	page := ui.NewPage(width, m.colors)
-	page.Space()
-	top := ui.Masthead{Title: m.summary(), Done: m.fixed(), Total: len(m.Findings), About: m.About + ", " + m.Extent}
-	page.Masthead(top, m.height >= tall)
-	page.Space()
-
 	note := ui.NewPage(width, m.colors)
 	if m.Note != "" {
 		note.Space()
 		note.Plain().Dim(m.Note)
 	}
-	room -= strings.Count(page.String()+note.String(), "\n")
+	room -= strings.Count(note.String(), "\n")
 	switch {
 	case len(m.Findings) == 0:
 	case beside:
@@ -468,7 +473,6 @@ func (m model) describe(c ui.Section, f finding.Finding, all bool) {
 func (m model) everything() []string {
 	f := m.Findings[m.selected]
 	page := ui.NewPage(min(m.width, readable), m.colors)
-	page.Space()
 	c := page.Plain()
 	c.Title(f.Title)
 	page.Space()

@@ -40,6 +40,8 @@ const (
 type Screen struct {
 	out   io.Writer
 	width int
+	// terminal is set if a person sees this, and not a file or a program.
+	terminal bool
 	// margin is the space to the left of everything.
 	margin int
 	body   strings.Builder
@@ -58,7 +60,9 @@ type Screen struct {
 func NewScreen(out io.Writer) *Screen {
 	width, profile := defaultWidth, colorprofile.Detect(out, os.Environ())
 	colors := Colors{Few: profile < colorprofile.TrueColor}
-	if file, ok := out.(term.File); ok && term.IsTerminal(file.Fd()) {
+	file, ok := out.(term.File)
+	terminal := ok && term.IsTerminal(file.Fd())
+	if terminal {
 		if w, _, err := term.GetSize(file.Fd()); err == nil && w > 0 {
 			width = w
 		}
@@ -66,7 +70,9 @@ func NewScreen(out io.Writer) *Screen {
 			colors.Light = !lipgloss.HasDarkBackground(os.Stdin, file)
 		}
 	}
-	return newScreen(colorprofile.NewWriter(out, os.Environ()), width, colors)
+	s := newScreen(colorprofile.NewWriter(out, os.Environ()), width, colors)
+	s.terminal = terminal
+	return s
 }
 
 func newScreen(out io.Writer, width int, colors Colors) *Screen {
@@ -120,9 +126,9 @@ func (s *Screen) Flush() error {
 	return err
 }
 
-// Header starts a page with what it is about, and its extent, if any, on the right.
+// Header starts a page with the logo, what the page is about, and its extent, if any.
 func (s *Screen) Header(about, extent string) {
-	s.split(s.badge()+"  "+s.title.Render(about), s.dim.Render(extent))
+	s.Masthead(Masthead{Title: about, About: extent}, s.terminal)
 	s.Space()
 }
 

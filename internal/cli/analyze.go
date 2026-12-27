@@ -97,8 +97,7 @@ func (a *app) toInvestigate(cmd *cobra.Command, opts *options, study *analysis.S
 
 func (a *app) askToAgree(cmd *cobra.Command, opts *options, areas int) (bool, error) {
 	page := ui.NewScreen(cmd.OutOrStdout())
-	page.Masthead(ui.Masthead{Title: "Get more out of your coding agent", About: "cot finds what to improve, and fixes it for you"}, true)
-	page.Space()
+	page.Header("Get more out of your coding agent", "cot finds what to improve, and fixes it for you")
 	c := page.Plain()
 	c.Title("May Claude Code read your past sessions to find what to improve?")
 	c.Dim(fmt.Sprintf("It uses your own Claude account and plan, and stops at about $%.0f of usage. It can only read, and secrets are hidden as far as cot can recognize them. You are asked only once.", opts.budget*float64(areas+1)))
