@@ -186,7 +186,7 @@ When a case is unclear, `cot` stays quiet rather than raise a false alarm, so it
 
 Both have a command called `cot`, but no command means two things. `cot` opens this one, and `cot up`, `cot status` and the app's other commands are passed on to the app. When you have the app, `cot --help` lists those too. The app's own hooks use its full path, so they keep working.
 
-If plain `cot` only prints the app's list of commands, the app comes first on your `PATH`. Then run `cot-cli`, which is the same program.
+If plain `cot` only prints a list of the app's commands, your app is too old to open this one. Update the app, or run `cot-cli`, which is the same program.
 
 ## Contributing
 
