@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/cot-intelligence/cli/internal/investigate"
-	"github.com/cot-intelligence/cli/internal/redact"
 )
 
 // Runner implements investigate.Runner.
@@ -101,7 +100,7 @@ func (r Runner) allowed() []string {
 func (r Runner) args(config string, task investigate.Task) []string {
 	return []string{
 		"--print", "--output-format", "stream-json", "--verbose",
-		"--model", r.Model, "--max-budget-usd", strconv.FormatFloat(r.BudgetUSD, 'f', 2, 64),
+		"--model", r.Model, "--max-budget-usd", strconv.FormatFloat(task.Limit(r.BudgetUSD), 'f', 2, 64),
 		"--tools", "", "--allowedTools", strings.Join(r.allowed(), ","),
 		"--strict-mcp-config", "--mcp-config", config,
 		"--restricted", "--setting-sources", "", "--disable-slash-commands", "--no-chrome",
@@ -119,6 +118,12 @@ type message struct {
 	Result  string          `json:"result"`
 	Output  json.RawMessage `json:"structured_output"`
 	CostUSD float64         `json:"total_cost_usd"`
+	Usage   struct {
+		Input      int64 `json:"input_tokens"`
+		Output     int64 `json:"output_tokens"`
+		CacheRead  int64 `json:"cache_read_input_tokens"`
+		CacheWrite int64 `json:"cache_creation_input_tokens"`
+	} `json:"usage"`
 	Message struct {
 		Content []content `json:"content"`
 	} `json:"message"`
@@ -152,9 +157,12 @@ func (r Runner) read(stdout io.Reader, doing func(string)) (investigate.Reply, e
 				}
 			case m.Type == "result":
 				reply.CostUSD = m.CostUSD
+				reply.Tokens = m.Usage.Input + m.Usage.Output + m.Usage.CacheRead + m.Usage.CacheWrite
 				switch {
 				case m.Subtype == "error_max_budget_usd":
 					return reply, errors.New("reached its spending limit")
+				case m.IsError && investigate.IsPlanLimit(m.Result):
+					return reply, fmt.Errorf("%w (%s)", investigate.ErrPlanLimit, m.Result)
 				case m.IsError:
 					return reply, fmt.Errorf("claude Code: %s", firstOf(m.Result, m.Subtype))
 				case !started:
@@ -185,20 +193,10 @@ func (r Runner) activity(c content) string {
 	if c.Type != "tool_use" {
 		return ""
 	}
-	switch strings.TrimPrefix(c.Name, "mcp__"+r.Server+"__") {
-	case answerTool:
+	if c.Name == answerTool {
 		return "writing up"
-	case "overview":
-		return "getting an overview"
-	case "messages":
-		return "reading your messages"
-	case "read", "read_entry":
-		return "reading a session"
-	case "search":
-		const shown = 40
-		return "searching for " + redact.Line(c.Input.Pattern, shown)
 	}
-	return ""
+	return investigate.Activity(strings.TrimPrefix(c.Name, "mcp__"+r.Server+"__"), c.Input.Pattern)
 }
 
 func (r Runner) checkTools(m message) error {

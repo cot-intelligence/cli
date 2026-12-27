@@ -137,3 +137,31 @@ func (s *Screen) Message(text string, failed bool) {
 	}
 	s.wrapped(0, sign, s.title, text)
 }
+
+// Tabs adds the names of the parts of a screen. The one that is open is
+// underlined, so that it also shows without color.
+func (s *Screen) Tabs(names []string, open int) {
+	var row []string
+	for i, name := range names {
+		style := s.dim
+		if i == open {
+			style = s.accent.Underline(true)
+		}
+		row = append(row, style.Render(name))
+	}
+	s.line(0, strings.Join(row, "   "))
+}
+
+// Option adds a row with the name of a setting and what it is set to.
+func (s *Screen) Option(name, value string, selected bool) {
+	marker, label, choice := "  ", s.text, s.command
+	if selected {
+		marker, label = "› ", s.selection
+		choice = s.selection
+		value = "‹ " + value + " ›"
+	} else {
+		value += "  " // in line with the selected one
+	}
+	room := s.width - 3 - lipgloss.Width(value)
+	s.line(0, label.Render(marker+pad(Cut(name, room), room))+choice.Render(value+" "))
+}

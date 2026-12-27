@@ -15,6 +15,7 @@ import (
 
 // Ref points at a stored session that has not been read yet.
 type Ref struct {
+	// Path is unique. A session inside a database has its ID after a "#".
 	Path    string
 	ModTime time.Time
 }
@@ -136,7 +137,8 @@ func dropCopies(sessions []*session.Session) []*session.Session {
 		})
 	}
 	for _, s := range sessions {
-		s.Origin = origins[s.ID]
+		// Some agents say themselves where a fork came from.
+		s.Origin = cmp.Or(origins[s.ID], s.Origin)
 	}
 	return slices.DeleteFunc(sessions, func(s *session.Session) bool { return len(s.Events) == 0 })
 }

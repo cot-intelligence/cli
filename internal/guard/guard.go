@@ -28,6 +28,8 @@ type Guard struct {
 	// OutputLimit is how many characters of a command's output the agent gets.
 	// The rest goes to a file that it can search.
 	OutputLimit int
+	// Instruction says the same to an agent that cannot run the hook.
+	Instruction string
 
 	answer func(input) *output
 }
@@ -36,24 +38,27 @@ type Guard struct {
 var All = []Guard{
 	{
 		Name: "remote-script", Event: preToolUse, Matcher: "Bash",
-		About:  "The agent has to ask you before it runs a script straight from the internet.",
-		When:   "before each shell command",
-		Does:   "cot looks for a download that goes straight into a shell",
-		answer: remoteScript,
+		About:       "The agent has to ask you before it runs a script straight from the internet.",
+		When:        "before each shell command",
+		Does:        "cot looks for a download that goes straight into a shell",
+		Instruction: "Before you run a script straight from the internet, such as a download that goes into a shell, stop and ask me. Offer to save it first and to explain what it does.",
+		answer:      remoteScript,
 	},
 	{
 		Name: "secret-in-command", Event: preToolUse, Matcher: "Bash",
-		About:  "The agent has to ask you before it runs a command with a key or token in it.",
-		When:   "before each shell command",
-		Does:   "cot looks for a key or token typed into it",
-		answer: secretInCommand,
+		About:       "The agent has to ask you before it runs a command with a key or token in it.",
+		When:        "before each shell command",
+		Does:        "cot looks for a key or token typed into it",
+		Instruction: "Never type a key, token or password into a command. Read it from an environment variable or a file instead, and ask me if there is none.",
+		answer:      secretInCommand,
 	},
 	{
 		Name: "long-session", Event: sessionStart, Matcher: "compact",
-		About:  "Once a conversation no longer fits, the agent suggests a new session for a new task.",
-		When:   "when a conversation is cut down",
-		Does:   "cot reminds the agent to suggest a new session for a new task",
-		answer: longSession,
+		About:       "Once a conversation no longer fits, the agent suggests a new session for a new task.",
+		When:        "when a conversation is cut down",
+		Does:        "cot reminds the agent to suggest a new session for a new task",
+		Instruction: "If this conversation was cut down to a summary, and my next request has nothing to do with the task before it, say in one line that a new session would work better, and offer a short handover note. Then go on as I wish.",
+		answer:      longSession,
 	},
 	{
 		Name: "short-output", OutputLimit: 10_000,

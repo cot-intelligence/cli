@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -28,7 +29,7 @@ func fakeClaude(t *testing.T, exit string, lines ...string) (runner Runner, reco
 
 const (
 	started = `{"type":"system","subtype":"init","tools":["StructuredOutput","mcp__cot__read"],"mcp_servers":[{"name":"cot","status":"connected"}]}`
-	done    = `{"type":"result","subtype":"success","total_cost_usd":0.25,"structured_output":{"ok":true}}`
+	done    = `{"type":"result","subtype":"success","total_cost_usd":0.25,"usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":80,"cache_creation_input_tokens":5},"structured_output":{"ok":true}}`
 )
 
 func TestRunner(t *testing.T) {
@@ -37,7 +38,7 @@ func TestRunner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(reply.Output) != `{"ok":true}` || reply.CostUSD != 0.25 {
+	if string(reply.Output) != `{"ok":true}` || reply.CostUSD != 0.25 || reply.Tokens != 100 {
 		t.Errorf("reply = %s, %v", reply.Output, reply.CostUSD)
 	}
 	data, err := os.ReadFile(record)
@@ -84,5 +85,23 @@ func TestRunnerFailures(t *testing.T) {
 				t.Error("returned an answer anyway")
 			}
 		})
+	}
+}
+
+func TestPlanUsedUp(t *testing.T) {
+	r, _ := fakeClaude(t, "1", started, `{"type":"result","subtype":"success","is_error":true,"total_cost_usd":0.4,"result":"You've hit your session limit · resets 3am"}`)
+	reply, err := r.Run(t.Context(), investigate.Task{Schema: []byte(`{}`)})
+	if !errors.Is(err, investigate.ErrPlanLimit) || !strings.Contains(err.Error(), "resets 3am") || reply.CostUSD != 0.4 {
+		t.Errorf("%v, %+v", err, reply)
+	}
+}
+
+func TestLimitOfTheRun(t *testing.T) {
+	r, record := fakeClaude(t, "0", started, done)
+	if _, err := r.Run(t.Context(), investigate.Task{Schema: []byte(`{}`), LimitUSD: 0.3}); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(record); !strings.Contains(string(data), "--max-budget-usd\n0.30\n") {
+		t.Errorf("called with:\n%s", data)
 	}
 }

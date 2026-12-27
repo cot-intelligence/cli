@@ -34,6 +34,11 @@ type Content struct {
 	Open func(url string) error
 	// Hide stops showing a finding from now on, or shows it again.
 	Hide func(id string, hidden bool) error
+	// Settings lists the settings as they are now, at least one. Without it
+	// there is no such tab.
+	Settings func() []Setting
+	// Set changes a setting to one of its values, and says what that means.
+	Set func(id, value string) (string, error)
 }
 
 // Run shows the screen until the person leaves it.
@@ -52,6 +57,9 @@ type model struct {
 	// is its first visible line.
 	more   bool
 	scroll int
+	// settings is set while that tab is open, and setting is the one selected.
+	settings bool
+	setting  int
 	// message tells how the last key went, and failed whether it went wrong.
 	message string
 	failed  bool
@@ -93,6 +101,13 @@ func (m model) press(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "q", "ctrl+c":
 		return m, tea.Quit
+	case "tab":
+		return m.switchTab(), nil
+	}
+	if m.settings {
+		return m.pressInSettings(key), nil
+	}
+	switch key {
 	case "u":
 		return m.undo(), nil
 	}
@@ -153,7 +168,7 @@ func fixedMessage(kind finding.FixKind) string {
 	if kind == finding.Alias {
 		return "Fixed. It works in every new terminal. Press u to undo."
 	}
-	return "Fixed. Your next Claude Code session uses it. Press u to undo."
+	return "Fixed. Your next session uses it. Press u to undo."
 }
 
 func (m *model) replace(f finding.Finding) {
@@ -209,7 +224,9 @@ func (m model) View() tea.View {
 	head, foot := m.head(), m.foot()
 	room := max(1, m.height-len(head)-len(foot))
 	var body []string
-	if m.more {
+	if m.settings {
+		body = m.settingLines(room)
+	} else if m.more {
 		all := m.everything()
 		body = all[min(m.scroll, len(all)-1):]
 	} else {
@@ -231,7 +248,19 @@ func (m model) head() []string {
 	page := ui.NewPage(min(m.width, readable), m.colors)
 	page.Space()
 	page.Masthead(ui.Masthead{Title: m.summary(), Done: m.fixed(), Total: len(m.Findings), About: m.About + ", " + m.Extent}, m.height >= tall)
-	page.Space()
+	if m.hasSettings() {
+		open := 0
+		if m.settings {
+			open = 1
+		}
+		if m.height >= tall {
+			page.Space()
+		}
+		page.Tabs(tabs, open)
+	}
+	if !m.hasSettings() || m.height >= roomy {
+		page.Space()
+	}
 	return strings.Split(strings.TrimSuffix(page.String(), "\n"), "\n")
 }
 
@@ -248,9 +277,15 @@ func (m model) foot() []string {
 }
 
 func (m model) keys() []ui.Key {
-	quit := ui.Key{Name: "q", Does: "quit"}
+	if m.settings {
+		return m.settingKeys()
+	}
+	last := []ui.Key{{Name: "q", Does: "quit"}}
+	if m.hasSettings() {
+		last = []ui.Key{{Name: "tab", Does: "settings"}, last[0]}
+	}
 	if len(m.Findings) == 0 {
-		return []ui.Key{quit}
+		return last
 	}
 	f := m.Findings[m.selected]
 	notUseful := ui.Key{Name: "x", Does: "not useful"}
@@ -268,7 +303,7 @@ func (m model) keys() []ui.Key {
 	if m.more {
 		return append(keys, ui.Key{Name: "↑↓", Does: "scroll"}, ui.Key{Name: "esc", Does: "back"})
 	}
-	return append(keys, ui.Key{Name: "↑↓", Does: "choose"}, ui.Key{Name: "w", Does: "more"}, quit)
+	return append(append(keys, ui.Key{Name: "↑↓", Does: "choose"}, ui.Key{Name: "w", Does: "more"}), last...)
 }
 
 func (m model) lastScroll() int {
@@ -288,6 +323,8 @@ const (
 	wide, widest = 120, 136
 	// tall is where the large logo leaves enough room for the rest.
 	tall = 28
+	// From roomy on, there is an empty line under the tabs.
+	roomy = 20
 )
 
 // overview shows the list, and the selected finding beside or under it.

@@ -23,6 +23,9 @@ type Settings struct {
 	// Hook and OutputLimit are what a guard added.
 	Hook        *Hook `json:"hook,omitempty"`
 	OutputLimit int   `json:"output_limit,omitempty"`
+	// OpenRules and OpenLimit were added to a config of OpenCode.
+	OpenRules []json.RawMessage `json:"open_rules,omitempty"`
+	OpenLimit int               `json:"open_limit,omitempty"`
 }
 
 const (
@@ -127,6 +130,7 @@ func removeSettings(text string, added Settings) (string, error) {
 		}
 	}
 	e.removeGuard(added)
+	e.removeOpen(added)
 	return tidy(text, e.text), e.err
 }
 
@@ -147,12 +151,19 @@ func (e *editor) set(path string, value any) {
 	if e.err != nil {
 		return
 	}
+	var data []byte
+	if data, e.err = encode(value); e.err == nil {
+		e.text, e.err = sjson.SetRaw(e.text, path, string(data))
+	}
+}
+
+// encode writes JSON without changing characters such as < and &.
+func encode(value any) ([]byte, error) {
 	var data bytes.Buffer
 	encoder := json.NewEncoder(&data)
 	encoder.SetEscapeHTML(false)
-	if e.err = encoder.Encode(value); e.err == nil {
-		e.text, e.err = sjson.SetRaw(e.text, path, strings.TrimSpace(data.String()))
-	}
+	err := encoder.Encode(value)
+	return bytes.TrimSpace(data.Bytes()), err
 }
 
 func (e *editor) remove(path string) {

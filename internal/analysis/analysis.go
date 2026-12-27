@@ -3,6 +3,7 @@
 package analysis
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -12,8 +13,10 @@ import (
 
 	"github.com/cot-intelligence/cli/internal/agent"
 	"github.com/cot-intelligence/cli/internal/agent/claude"
+	"github.com/cot-intelligence/cli/internal/agent/opencode"
 	"github.com/cot-intelligence/cli/internal/area"
 	"github.com/cot-intelligence/cli/internal/behavior"
+	"github.com/cot-intelligence/cli/internal/change"
 	"github.com/cot-intelligence/cli/internal/finding"
 	"github.com/cot-intelligence/cli/internal/investigate"
 	"github.com/cot-intelligence/cli/internal/library"
@@ -27,6 +30,9 @@ type Machine struct {
 	ClaudeDir string
 	// ClaudeState is the file in which Claude Code lists MCP servers.
 	ClaudeState string
+	// OpenCodeDir is OpenCode's config directory, and OpenCodeDB its database.
+	// Without a database, cot leaves OpenCode out.
+	OpenCodeDir, OpenCodeDB string
 	// WorkDir is the directory cot was started in.
 	WorkDir string
 	// SearchPath lists the directories with commands, as in $PATH.
@@ -50,15 +56,56 @@ func ThisMachine() (Machine, error) {
 	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
 		claudeDir, claudeState = dir, filepath.Join(dir, ".claude.json")
 	}
-	return Machine{ClaudeDir: claudeDir, ClaudeState: claudeState, WorkDir: workDir, SearchPath: os.Getenv("PATH"), Now: time.Now()}, nil
+	openDir, openDB := openCodePlaces(home)
+	return Machine{ClaudeDir: claudeDir, ClaudeState: claudeState, OpenCodeDir: openDir, OpenCodeDB: openDB, WorkDir: workDir, SearchPath: os.Getenv("PATH"), Now: time.Now()}, nil
 }
 
-func (m Machine) sources() []agent.Source {
-	return []agent.Source{claude.New(m.ClaudeDir)}
+// openCodePlaces returns the config directory and the database of OpenCode,
+// which uses the same places on every system.
+func openCodePlaces(home string) (configDir, database string) {
+	config := cmp.Or(os.Getenv("XDG_CONFIG_HOME"), filepath.Join(home, ".config"))
+	data := filepath.Join(cmp.Or(os.Getenv("XDG_DATA_HOME"), filepath.Join(home, ".local", "share")), "opencode")
+	database = cmp.Or(os.Getenv("OPENCODE_DB"), "opencode.db")
+	if !filepath.IsAbs(database) {
+		database = filepath.Join(data, database)
+	}
+	return filepath.Join(config, "opencode"), database
 }
 
-func (m Machine) load(ctx context.Context, days int) (agent.Loaded, error) {
-	return agent.Load(ctx, m.sources(), m.Now.AddDate(0, 0, -days), m.Reading)
+// sources are where the sessions of an agent are, or of all if it is "".
+func (m Machine) sources(of string) []agent.Source {
+	var sources []agent.Source
+	if of != session.OpenCode {
+		sources = append(sources, claude.New(m.ClaudeDir))
+	}
+	if of != session.ClaudeCode && m.OpenCodeDB != "" {
+		sources = append(sources, opencode.New(m.OpenCodeDB, m.OpenCodeDir))
+	}
+	return sources
+}
+
+// Setup is what a fix changes on this machine. Program is the path of cot.
+func (m Machine) Setup(program string) change.Setup {
+	return change.Setup{ConfigDir: m.ClaudeDir, OpenCodeDir: m.OpenCodeDir, Program: program, OpenCodeOutdated: func() (bool, error) {
+		return opencode.New(m.OpenCodeDB, m.OpenCodeDir).Outdated(context.Background())
+	}}
+}
+
+// OpenCodeModels returns the models that OpenCode can investigate with, the one
+// used last first. There are none if it is not used, or too old.
+func (m Machine) OpenCodeModels(ctx context.Context) []string {
+	if m.OpenCodeDB == "" {
+		return nil
+	}
+	models, _ := opencode.New(m.OpenCodeDB, m.OpenCodeDir).Models(ctx)
+	return models
+}
+
+// UsesOpenCode reports whether the material has sessions of OpenCode.
+func (s *Study) UsesOpenCode() bool { return slices.Contains(s.Library.Agents(), session.OpenCode) }
+
+func (m Machine) load(ctx context.Context, days int, of string) (agent.Loaded, error) {
+	return agent.Load(ctx, m.sources(of), m.Now.AddDate(0, 0, -days), m.Reading)
 }
 
 func (m Machine) skills() ([]setup.Skill, error) {
@@ -76,6 +123,8 @@ type Scope struct {
 	Project string
 	Global  bool
 	Days    int
+	// Agent limits it to the sessions of one coding agent.
+	Agent string
 }
 
 // Study is the material within a scope, and what is known about it so far.
@@ -91,8 +140,10 @@ type Study struct {
 // Report is the result of an analysis, and the JSON that cot prints.
 type Report struct {
 	// Project is the directory looked at. It is empty for every project.
-	Project  string            `json:"project,omitempty"`
-	Days     int               `json:"days"`
+	Project string `json:"project,omitempty"`
+	Days    int    `json:"days"`
+	// Agent is whose sessions were looked at. It is empty for every agent's.
+	Agent    string            `json:"agent,omitempty"`
 	Sessions int               `json:"sessions"`
 	Findings []finding.Finding `json:"findings"`
 	// SetAside are findings an agent looked into and found harmless or weak.
@@ -105,6 +156,9 @@ type Report struct {
 	Areas []AreaStatus `json:"areas,omitempty"`
 	// CostUSD is what this run's investigations would cost at API prices.
 	CostUSD float64 `json:"cost_usd,omitempty"`
+	Tokens  int64   `json:"tokens,omitempty"`
+	// Stopped says which limit ended the investigations early.
+	Stopped string `json:"stopped,omitempty"`
 	// UnreadableFiles and UnreadableLines say how much could not be analyzed.
 	UnreadableFiles int `json:"unreadable_files"`
 	UnreadableLines int `json:"unreadable_lines"`
@@ -117,6 +171,8 @@ type AreaStatus struct {
 	At time.Time `json:"at,omitzero"`
 	// Error says why it could not be investigated in this run.
 	Error string `json:"error,omitempty"`
+	// Left is set if a limit was reached before it was done.
+	Left bool `json:"left,omitempty"`
 }
 
 // Open reads the material within a scope and runs the local checks.
@@ -125,23 +181,26 @@ func (m Machine) Open(ctx context.Context, scope Scope) (*Study, error) {
 	if err != nil {
 		return nil, err
 	}
-	loaded, err := m.load(ctx, scope.Days)
+	loaded, err := m.load(ctx, scope.Days, scope.Agent)
 	if err != nil {
 		return nil, err
 	}
 
 	in := behavior.Input{Sessions: loaded.Sessions}
-	if project == "" {
+	// These are the skills of Claude Code, so they say little about anyone who
+	// does not use it.
+	if project == "" && slices.ContainsFunc(in.Sessions, func(s *session.Session) bool { return s.Agent == session.ClaudeCode }) {
 		if in.Skills, err = m.skills(); err != nil {
 			return nil, err
 		}
-	} else {
+	} else if project != "" {
 		in.Sessions = slices.DeleteFunc(in.Sessions, func(s *session.Session) bool { return !within(project, s.Dir) })
 	}
 
 	study := &Study{now: m.Now, Report: &Report{
 		Project:         project,
 		Days:            scope.Days,
+		Agent:           scope.Agent,
 		Findings:        behavior.Analyze(in),
 		UnreadableFiles: len(loaded.Problems),
 	}}
@@ -165,7 +224,13 @@ func (m Machine) Open(ctx context.Context, scope Scope) (*Study, error) {
 	if project == "" {
 		projects = projectsOf(in.Sessions)
 	}
-	docs := setup.Claude{ConfigDir: m.ClaudeDir, StateFile: m.ClaudeState}.Docs(projects)
+	var docs []setup.Doc
+	if scope.Agent != session.OpenCode {
+		docs = setup.Claude{ConfigDir: m.ClaudeDir, StateFile: m.ClaudeState}.Docs(projects)
+	}
+	if scope.Agent != session.ClaudeCode && m.OpenCodeDB != "" {
+		docs = append(docs, setup.OpenCodeDocs(m.OpenCodeDir, projects)...)
+	}
 	study.projects = projects
 	study.Library = library.New(in.Sessions, docs)
 	return study, nil

@@ -24,10 +24,12 @@ func (a *app) openScreen(ctx context.Context, out io.Writer, r *analysis.Report,
 	}
 	return a.browse(a.stdin, out, browse.Content{
 		About: scopeName(r), Extent: extent(r), Findings: findings,
-		Note:  strings.TrimSpace(strings.Join([]string{note, failures(r), waiting(r), leftOut(r), unreadable(r), a.aboutApp(m)}, " ")),
+		Note:  strings.TrimSpace(strings.Join([]string{stopped(r), note, failures(r), used(r), waiting(r), leftOut(r), unreadable(r), a.aboutApp(m)}, " ")),
 		Place: a.place, Open: a.openURL,
-		Fix:  func(f finding.Finding) (finding.Finding, error) { return a.fix(m, f) },
-		Undo: func(f finding.Finding) (finding.Finding, error) { return a.undo(m, f) },
+		Fix:      func(f finding.Finding) (finding.Finding, error) { return a.fix(m, f) },
+		Undo:     func(f finding.Finding) (finding.Finding, error) { return a.undo(m, f) },
+		Settings: func() []browse.Setting { return a.settings(m) },
+		Set:      func(id, value string) (string, error) { return a.set(m, id, value) },
 		Hide: func(id string, hidden bool) error {
 			if hidden {
 				m.Dismissed[id] = time.Now()
@@ -40,15 +42,22 @@ func (a *app) openScreen(ctx context.Context, out io.Writer, r *analysis.Report,
 }
 
 func (a *app) setup() change.Setup {
-	return change.Setup{ConfigDir: a.machine.ClaudeDir, Program: installedAt()}
+	return a.machine.Setup(installedAt())
 }
 
-// place names the file that a fix changes, as short as it is clear.
+// place names the files that a fix changes, as short as it is clear.
 func (a *app) place(fix finding.Fix) string {
-	path := a.setup().Path(fix)
 	if fix.Kind == finding.Alias {
-		path = shellFile()
+		return short(shellFile())
 	}
+	paths := a.setup().Paths(fix)
+	for i := range paths {
+		paths[i] = short(paths[i])
+	}
+	return strings.Join(paths, " and ")
+}
+
+func short(path string) string {
 	if home, err := os.UserHomeDir(); err == nil {
 		if rel, err := filepath.Rel(home, path); err == nil && filepath.IsLocal(rel) {
 			return "~/" + filepath.ToSlash(rel)

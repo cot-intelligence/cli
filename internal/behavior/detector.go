@@ -46,7 +46,7 @@ var detectors = []detector{
 }
 
 func evidence(s *session.Session, at time.Time, detail string) finding.Evidence {
-	return finding.Evidence{SessionID: s.ID, Path: s.Path, Dir: s.Dir, Time: at, Detail: detail}
+	return finding.Evidence{SessionID: s.ID, Path: s.Path, Dir: s.Dir, Agent: s.Agent, Time: at, Detail: detail}
 }
 
 func eachCall(in Input, visit func(*session.Session, session.Event)) {

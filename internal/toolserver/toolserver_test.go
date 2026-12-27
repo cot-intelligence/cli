@@ -14,7 +14,11 @@ import (
 func TestServer(t *testing.T) {
 	l := library.New(nil, []setup.Doc{{Name: "global/CLAUDE.md", Text: "Be brief."}})
 	here, there := mcp.NewInMemoryTransports()
-	server, err := newServer(l).Connect(t.Context(), there, nil)
+	loaded := make(chan struct{})
+	server, err := newServer(func() (*library.Library, error) {
+		<-loaded
+		return l, nil
+	}).Connect(t.Context(), there, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +43,9 @@ func TestServer(t *testing.T) {
 	if !slices.Equal(names, want) {
 		t.Errorf("tools = %v, want %v", names, want)
 	}
+
+	// It said what it offers before the library was there.
+	close(loaded)
 
 	call := func(name string, args map[string]any) (string, bool) {
 		t.Helper()

@@ -18,6 +18,7 @@ import (
 	"github.com/cot-intelligence/cli/internal/browse"
 	"github.com/cot-intelligence/cli/internal/investigate"
 	"github.com/cot-intelligence/cli/internal/memory"
+	"github.com/cot-intelligence/cli/internal/session"
 )
 
 var now = time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC)
@@ -44,10 +45,11 @@ func newMachine(t *testing.T) *machine {
 		}
 	}
 	m.app = &app{
-		machine: analysis.Machine{ClaudeDir: filepath.Join(root, "claude"), WorkDir: m.project, Now: now},
-		memory:  memory.Store{Path: filepath.Join(root, "memory.json")},
-		stdin:   strings.NewReader(""),
-		runner:  func(string, *options) investigate.Runner { return nil },
+		machine:   analysis.Machine{ClaudeDir: filepath.Join(root, "claude"), WorkDir: m.project, Now: now},
+		memory:    memory.Store{Path: filepath.Join(root, "memory.json")},
+		stdin:     strings.NewReader(""),
+		runner:    func(string, *options) investigate.Runner { return nil },
+		installed: func(agent string) bool { return agent == session.ClaudeCode },
 	}
 	return m
 }

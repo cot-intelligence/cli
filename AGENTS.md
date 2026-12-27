@@ -11,7 +11,8 @@ Guidance for AI coding agents working in `github.com/cot-intelligence/cli`. See 
 - Nothing is shown before it was challenged. `investigate.Area` ends with that step, so do not add a way around it. In doubt a finding goes, except for a danger: that stays with the doubt, unless a quote that exists speaks against it.
 - One opinion neither shows a finding nor takes it away: `settle.go` keeps count, over runs. So nothing else may drop one on the word of a single agent.
 - What code can tell, an agent does not have to: give it as a fact in `challenge.go`. Count conversations (`Session.Conversation`), not sessions, or a fork makes a habit out of one occasion.
-- The investigating agent gets `cot`'s read-only tools and nothing else. Never add a tool that writes, runs or fetches.
+- The investigating agent gets `cot`'s read-only tools and nothing else. Never add a tool that writes, runs or fetches. Each runner in `internal/investigate/` has to hold it to that and stop if another tool ran. OpenCode starts an agent without tools if a server is slow, so an answer without a look at the sessions does not count.
+- An investigation can use up someone's plan. Every agent runs through `investigate.Meter`, which counts and stops, and a runner returns `ErrPlanLimit` when a plan is used up. OpenCode runs one area at a time, so that what is finished is kept. Try changes with a fake model, never with a real plan unless the person asked for that run.
 - Tests never start a real agent. Use a fake `investigate.Runner`.
 - A false alarm costs more than a miss. Every detector needs tests for look-alikes it must ignore, and a check against real sessions before it ships.
 - Only `internal/agent` knows an agent's file format. Everything else works on `internal/session`.
@@ -25,6 +26,10 @@ Guidance for AI coding agents working in `github.com/cot-intelligence/cli`. See 
 - A fix is written by an agent that read untrusted text. `change.Check` decides what is allowed; never bypass it. Test a new kind of permission rule with Claude Code itself: "Bash(git push*--force*)" misses "git -C dir push --force".
 - Try changes on a copy of a setup, with HOME pointing to it, never on the real one.
 - A guard (`internal/guard`) is code that we ship. An agent picks one by name and never writes, configures or describes it. A guard only asks or informs, never allows; says nothing when it does not understand its input; and is tried with Claude Code itself before it ships.
+- A fix goes to the agents in `Fix.Agents`, which come from where the evidence was seen. Without any, it is for Claude Code.
+- In OpenCode the last permission rule that matches wins, so a new "ask" can loosen a "deny". `internal/change/opencode.go` finds the right place or refuses; keep the tests that prove it. Try rules with OpenCode itself.
+- OpenCode's database is opened read-only. Its sessions can be from another provider, so an investigating agent gets none of them before the person agreed to that (`mayReadOpenCode`).
+- A setting lives in `memory.Settings`, is listed in `internal/cli/settings.go`, and counts from the next run. A flag overrules it. The screen always shows all of what the selected one means, because "on" can let an agent read private sessions.
 - Prefer a fix that Claude Code enforces. An instruction in `CLAUDE.md` is the last resort: it is read in every session, and can be ignored.
 - Agents describe, code counts. A number that an agent wrote is never shown.
 - Commands in `internal/cli` parse flags and print. Feature logic belongs in `internal/analysis` or its own package under `internal/`, named for what it does.

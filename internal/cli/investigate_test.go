@@ -165,7 +165,7 @@ func TestAgentsNeedConsent(t *testing.T) {
 
 	m.app.stdin = strings.NewReader("y\n")
 	m.mustRun()
-	if len(shown.Findings) != 1 || shown.Note != "" {
+	if len(shown.Findings) != 1 || !strings.HasPrefix(shown.Note, "This run used about $0.") || strings.Count(shown.Note, ".") != 2 {
 		t.Fatalf("shown: %+v", shown)
 	}
 	m.app.stdin = strings.NewReader("")

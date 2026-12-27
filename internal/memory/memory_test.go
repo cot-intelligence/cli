@@ -19,14 +19,14 @@ func TestSaveAndLoad(t *testing.T) {
 	}
 	m.Agreed = true
 	m.Dismissed["x"] = time.Now()
-	m.Scope("/shop", 30).Track("x", time.Now(), 40)
+	m.Scope("/shop", 30, "").Track("x", time.Now(), 40)
 	if err := store.Save(m); err != nil {
 		t.Fatal(err)
 	}
 	if m, err = store.Load(); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Dismissed) != 1 || !m.Agreed || len(m.Scope("/shop", 30).History) != 1 || len(m.Scope("/shop", 7).History) != 0 {
+	if len(m.Dismissed) != 1 || !m.Agreed || len(m.Scope("/shop", 30, "").History) != 1 || len(m.Scope("/shop", 7, "").History) != 0 {
 		t.Errorf("got %+v", m)
 	}
 	info, err := os.Stat(store.Path)
@@ -55,7 +55,7 @@ func TestTrack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := m.Scope("", 30)
+	s := m.Scope("", 30, "")
 	start := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	if s.Track("x", start, 40) != nil || s.Track("x", start.Add(time.Hour), 50) != nil {
 		t.Error("compared with the same day")
@@ -74,7 +74,7 @@ func TestWhatIsGoneIsStillMeasured(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := m.Scope("", 30)
+	s := m.Scope("", 30, "")
 	measure := &finding.Measure{Pattern: "commit"}
 	s.Replace("patterns", time.Now(), investigate.Result{Findings: []finding.Finding{
 		{ID: "shown", Measure: measure, Challenge: &finding.Challenge{Passed: 2}},
@@ -83,5 +83,15 @@ func TestWhatIsGoneIsStillMeasured(t *testing.T) {
 	s.Replace("patterns", time.Now(), investigate.Result{})
 	if _, ok := s.Past["shown"]; !ok || len(s.Past) != 1 {
 		t.Errorf("past = %v, want only what was shown", s.Past)
+	}
+}
+
+// TestScopesOfAgents: findings about one agent's sessions are not those about
+// another's, and what was saved before there was a choice still counts.
+func TestScopesOfAgents(t *testing.T) {
+	m := &memory.Memory{Scopes: map[string]*memory.Scope{}}
+	all := m.Scope("", 30, "")
+	if m.Scope("", 30, "OpenCode") == all || m.Scope("", 30, "") != all || m.Scopes[":30"] != all {
+		t.Error("the scopes are mixed up")
 	}
 }

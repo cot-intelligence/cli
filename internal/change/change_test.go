@@ -226,7 +226,7 @@ func TestProjectFiles(t *testing.T) {
 	s := change.Setup{ConfigDir: t.TempDir()}
 	path := func(f finding.Fix) string {
 		f.Dir = dir
-		rel, err := filepath.Rel(dir, s.Path(f))
+		rel, err := filepath.Rel(dir, s.Paths(f)[0])
 		if err != nil {
 			t.Fatal(err)
 		}

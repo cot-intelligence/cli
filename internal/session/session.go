@@ -2,7 +2,22 @@
 // Readers in internal/agent produce it; everything else only consumes it.
 package session
 
-import "time"
+import (
+	"fmt"
+	"hash/fnv"
+	"time"
+	"unicode/utf8"
+)
+
+// The agents whose sessions cot reads.
+const (
+	ClaudeCode = "Claude Code"
+	OpenCode   = "OpenCode"
+)
+
+// Investigator is the name under which cot itself runs OpenCode. Its sessions
+// are not the person's, so they are never read.
+const Investigator = "cot-investigator"
 
 // Session is one conversation, or one subagent's part of it.
 type Session struct {
@@ -10,7 +25,8 @@ type Session struct {
 	ID string
 	// Origin is the ID of the session that this one was forked from, if any. The
 	// two are one conversation, so what they share is not a habit.
-	Origin   string
+	Origin string
+	// Agent is one of the agents above.
 	Agent    string
 	Path     string
 	Subagent bool
@@ -111,6 +127,34 @@ type Call struct {
 // Ran reports whether the call was actually carried out.
 func (c *Call) Ran() bool {
 	return c.Outcome == Succeeded || c.Outcome == Failed
+}
+
+// Long results are mostly noise. The start says what it is, and the end how it
+// went.
+const (
+	excerptStart = 1200
+	excerptEnd   = 800
+)
+
+// SetOutput records a result: its size, and as much of it as is worth keeping.
+func (c *Call) SetOutput(output string) {
+	c.Output, c.OutputChars = output, utf8.RuneCountInString(output)
+	if c.OutputChars <= excerptStart+excerptEnd {
+		return
+	}
+	runes := []rune(output)
+	c.Output = string(runes[:excerptStart]) +
+		fmt.Sprintf("\n[%d characters left out]\n", c.OutputChars-excerptStart-excerptEnd) +
+		string(runes[c.OutputChars-excerptEnd:])
+}
+
+// Fingerprint is the same for the same tool and input.
+func Fingerprint(tool string, input []byte) uint64 {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(tool))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write(input)
+	return h.Sum64()
 }
 
 // Conversation is the same for a session, its subagents and its forks. Count

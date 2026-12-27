@@ -34,6 +34,8 @@ type source struct {
 	name    string
 	project string
 	path    string
+	// agent is empty for a setup file that several agents read.
+	agent string
 	// session is nil for a setup file.
 	session *session.Session
 	entries []*entry
@@ -44,14 +46,14 @@ func New(sessions []*session.Session, docs []setup.Doc) *Library {
 	l := &Library{byName: map[string]*source{}}
 	for _, d := range docs {
 		project, _, _ := strings.Cut(d.Name, "/")
-		src := &source{name: d.Name, project: project, path: d.Path}
+		src := &source{name: d.Name, project: project, path: d.Path, agent: d.Agent}
 		for line := range strings.SplitSeq(d.Text, "\n") {
 			src.entries = append(src.entries, &entry{where: InSetup, raw: line})
 		}
 		l.add(src)
 	}
 	for _, s := range sessions {
-		src := &source{name: sessionName(s), project: filepath.Base(s.Dir), path: s.Path, session: s}
+		src := &source{name: sessionName(s), project: filepath.Base(s.Dir), path: s.Path, agent: s.Agent, session: s}
 		for i := range s.Events {
 			src.entries = append(src.entries, newEntry(&s.Events[i]))
 		}
@@ -114,6 +116,7 @@ func describe(src *source) string {
 	parts := []string{
 		s.Start.Local().Format("2006-01-02 15:04"),
 		src.project,
+		s.Agent,
 		s.End.Sub(s.Start).Round(time.Minute).String(),
 		fmt.Sprintf("%d entries", len(s.Events)),
 		text.Count(prompts, "message"),
@@ -187,13 +190,27 @@ func (l *Library) Messages(project string, page int) string {
 	return paged(lines, page)
 }
 
+// Agents returns the agents whose sessions are in the library.
+func (l *Library) Agents() []string {
+	var agents []string
+	for _, src := range l.sources {
+		if src.session != nil && src.agent != "" && !slices.Contains(agents, src.agent) {
+			agents = append(agents, src.agent)
+		}
+	}
+	slices.Sort(agents)
+	return agents
+}
+
 // Place is where a quote was found.
 type Place struct {
 	// Session is nil when the quote comes from a setup file.
 	Session *session.Session
 	// Name and Path say which source it is.
 	Name, Path string
-	Time       time.Time
+	// Agent is empty if several agents read it.
+	Agent string
+	Time  time.Time
 }
 
 // minQuote keeps a quote such as "a" from proving anything.
@@ -214,7 +231,7 @@ func (l *Library) Locate(name string, number int, quote string) (Place, bool) {
 	if found < 0 {
 		return Place{}, false
 	}
-	p := Place{Session: src.session, Name: src.name, Path: src.path}
+	p := Place{Session: src.session, Name: src.name, Path: src.path, Agent: src.agent}
 	if src.session != nil {
 		p.Time = src.session.Events[found].Time
 	}

@@ -43,7 +43,7 @@ internal/text/        writes counts and large numbers
 internal/buildinfo/   version, set at link time
 ```
 
-To look for something new, add a question or an area in `internal/area`. To count something new, write a `detector` in its own file in `internal/behavior`, add it to `detectors` and to an area, and test both what it should catch and what it should leave alone. To add an agent, implement `agent.Source`.
+To look for something new, add a question or an area in `internal/area`. To count something new, write a `detector` in its own file in `internal/behavior`, add it to `detectors` and to an area, and test both what it should catch and what it should leave alone. To add an agent, implement `agent.Source`, and teach `internal/change` where its fixes go.
 
 ## Releasing
 

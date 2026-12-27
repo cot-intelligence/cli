@@ -5,6 +5,8 @@ package finding
 import (
 	"slices"
 	"time"
+
+	"github.com/cot-intelligence/cli/internal/session"
 )
 
 // Subject says whose behavior a finding is about.
@@ -74,11 +76,13 @@ func (c *Challenge) Established() bool {
 
 // Evidence is one place something was seen.
 type Evidence struct {
-	SessionID string    `json:"session_id,omitempty"`
-	Path      string    `json:"path,omitempty"`
-	Dir       string    `json:"dir,omitempty"`
-	Time      time.Time `json:"time,omitzero"`
-	Detail    string    `json:"detail"`
+	SessionID string `json:"session_id,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Dir       string `json:"dir,omitempty"`
+	// Agent is the one that was used, or whose setup it is, if that is known.
+	Agent  string    `json:"agent,omitempty"`
+	Time   time.Time `json:"time,omitzero"`
+	Detail string    `json:"detail"`
 }
 
 // Share is one cause's part of a finding, such as a command or a project.
@@ -113,6 +117,8 @@ const (
 // Fix is a change that is ready to be made.
 type Fix struct {
 	Kind FixKind `json:"kind"`
+	// Agents are those it is for. Without any, it is for Claude Code.
+	Agents []string `json:"agents,omitempty"`
 	// About says in one sentence what is different afterwards.
 	About string `json:"about"`
 	// Dir is the project it belongs in. It is empty for all projects.
@@ -171,10 +177,42 @@ func (f *Fix) Same(other *Fix) bool {
 	return f != nil && f == other || f.Covers(other) && other.Covers(f)
 }
 
+// For returns the fix for the agents that something was seen in. It does not
+// change the original, which can be shared.
+func (f *Fix) For(agents []string) *Fix {
+	if f == nil {
+		return nil
+	}
+	own := *f
+	own.Agents = agents
+	return &own
+}
+
+// Agents returns the agents in which something was seen, without repeats.
+func Agents(evidence []Evidence) []string {
+	var agents []string
+	for _, e := range evidence {
+		if e.Agent != "" && !slices.Contains(agents, e.Agent) {
+			agents = append(agents, e.Agent)
+		}
+	}
+	slices.Sort(agents)
+	return agents
+}
+
+// Missing returns those of the agents that the fix is not for.
+func (f *Fix) Missing(agents []string) []string {
+	own := f.Agents
+	if len(own) == 0 {
+		own = []string{session.ClaudeCode}
+	}
+	return slices.DeleteFunc(slices.Clone(agents), func(a string) bool { return slices.Contains(own, a) })
+}
+
 // Covers reports whether a fix does everything that another would, so that the
 // other is not needed any more. In doubt it does not.
 func (f *Fix) Covers(other *Fix) bool {
-	if f == nil || other == nil || f.Kind != other.Kind || f.Dir != "" && f.Dir != other.Dir {
+	if f == nil || other == nil || f.Kind != other.Kind || f.Dir != "" && f.Dir != other.Dir || len(f.Missing(other.Agents)) > 0 {
 		return false
 	}
 	switch f.Kind {

@@ -110,12 +110,9 @@ func investigateWith(t *testing.T, areaID, answer string, local ...finding.Findi
 	t.Helper()
 	l, one, two := material()
 	answer = strings.NewReplacer("ONE", one, "TWO", two, "FIELDS", fields, "FIX", fix).Replace(answer)
-	r, cost, err := investigate.Area(t.Context(), &answers{output: answer}, areaByID(t, areaID), investigate.Input{Library: l, Local: local})
+	r, err := investigate.Area(t.Context(), &answers{output: answer}, areaByID(t, areaID), investigate.Input{Library: l, Local: local})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if cost != 0.5 {
-		t.Errorf("cost = %v", cost)
 	}
 	return r
 }
@@ -176,7 +173,7 @@ func TestFixBelongsToAProject(t *testing.T) {
 	l, one, _ := material()
 	answer := `{"findings":[{"id":"x",` + fields + `,"evidence":[{"source":"` + one + `","entry":1,"quote":"commit it"},{"source":"` + one + `","entry":2,"quote":"commit it again"},{"source":"` + one + `","entry":3,"quote":"push it"}],"fix":{"kind":"instruction","about":"Better.","where":"WHERE","text":"Commit."}}],"rejected_leads":[]}`
 	for where, want := range map[string]string{"shop": "/w/shop", "Global": "", "elsewhere": ""} {
-		r, _, err := investigate.Area(t.Context(), &answers{output: strings.Replace(answer, "WHERE", where, 1)}, areaByID(t, "patterns"),
+		r, err := investigate.Area(t.Context(), &answers{output: strings.Replace(answer, "WHERE", where, 1)}, areaByID(t, "patterns"),
 			investigate.Input{Library: l, Projects: []string{"/w/blog", "/w/shop", "/old/shop"}})
 		if err != nil {
 			t.Fatal(err)
@@ -221,7 +218,7 @@ func TestLeads(t *testing.T) {
 func TestPromptCarriesLeadsAndHistory(t *testing.T) {
 	l, _, _ := material()
 	runner := &answers{output: `{"findings":[],"rejected_leads":[]}`}
-	_, _, err := investigate.Area(t.Context(), runner, areaByID(t, "patterns"), investigate.Input{
+	_, err := investigate.Area(t.Context(), runner, areaByID(t, "patterns"), investigate.Input{
 		Library: l,
 		Local:   []finding.Finding{{ID: "go-aheads", Area: "patterns"}, {ID: "secret-read", Area: "security"}},
 		Before:  investigate.Result{Findings: []finding.Finding{{ID: "commit-and-push"}}},
@@ -239,10 +236,10 @@ func TestFailuresAreReturned(t *testing.T) {
 	l, _, _ := material()
 	in := investigate.Input{Library: l}
 	want := errors.New("no")
-	if _, _, err := investigate.Area(t.Context(), &answers{err: want}, area.All[0], in); !errors.Is(err, want) {
+	if _, err := investigate.Area(t.Context(), &answers{err: want}, area.All[0], in); !errors.Is(err, want) {
 		t.Errorf("err = %v", err)
 	}
-	if _, _, err := investigate.Area(t.Context(), &answers{output: "not json"}, area.All[0], in); err == nil {
+	if _, err := investigate.Area(t.Context(), &answers{output: "not json"}, area.All[0], in); err == nil {
 		t.Error("accepted an unreadable answer")
 	}
 }

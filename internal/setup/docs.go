@@ -10,6 +10,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/jsonc"
+
+	"github.com/cot-intelligence/cli/internal/permission"
+	"github.com/cot-intelligence/cli/internal/session"
 )
 
 // Doc is one part of how a person has set up their agent, as text.
@@ -19,6 +25,8 @@ type Doc struct {
 	// Path is the file it came from, or the folder for a listing.
 	Path string
 	Text string
+	// Agent is the one it is for, or empty if several read it.
+	Agent string
 }
 
 // Claude is where Claude Code keeps a person's setup.
@@ -52,6 +60,12 @@ func (c Claude) Docs(projects []string) []Doc {
 		d.skills(name+"/skills", filepath.Join(dir, ".claude", "skills"))
 		d.markdown(name+"/commands", filepath.Join(dir, ".claude", "commands"))
 		d.servers(name+"/mcp-servers", filepath.Join(dir, ".mcp.json"))
+	}
+	for i, doc := range d.list {
+		// OpenCode reads a project's instructions too.
+		if filepath.Ext(doc.Path) != ".md" || strings.HasPrefix(doc.Name, "global/") {
+			d.list[i].Agent = session.ClaudeCode
+		}
 	}
 	return d.list
 }
@@ -221,4 +235,50 @@ func readJSON(path string, v any) bool {
 	// A field of another type only loses that field.
 	var wrongType *json.UnmarshalTypeError
 	return err == nil || errors.As(err, &wrongType)
+}
+
+// OpenCodeDocs reads the global setup of OpenCode and that of each project
+// directory. What OpenCode shares with Claude Code is not repeated.
+func OpenCodeDocs(configDir string, projects []string) []Doc {
+	d := docs{names: map[string]bool{}}
+	d.instructions("global/opencode", configDir, "AGENTS.md")
+	d.openCode("global/opencode", configDir, configDir)
+	for _, dir := range projects {
+		name := d.unique(filepath.Base(dir)) + "/opencode"
+		d.openCode(name+"/project", dir, "")
+		d.openCode(name, filepath.Join(dir, ".opencode"), filepath.Join(dir, ".opencode"))
+	}
+	for i := range d.list {
+		d.list[i].Agent = session.OpenCode
+	}
+	return d.list
+}
+
+// openCode adds the config in one directory, and the folders in another, if any.
+func (d *docs) openCode(name, configDir, folders string) {
+	for _, file := range []string{"opencode.json", "opencode.jsonc"} {
+		path := filepath.Join(configDir, file)
+		text, ok := readDoc(path)
+		if !ok {
+			continue
+		}
+		config := string(jsonc.ToJSON([]byte(text)))
+		var b strings.Builder
+		if model := gjson.Get(config, "model"); model.Type == gjson.String {
+			fmt.Fprintf(&b, "model: %s\n", model.String())
+		}
+		for _, r := range append(permission.OldRules(config), permission.Rules(config)...) {
+			fmt.Fprintf(&b, "%s: %s %s\n", r.Effect, r.Action, r.Resource)
+		}
+		// Their settings can hold keys, so only the names.
+		for _, server := range slices.Sorted(maps.Keys(gjson.Get(config, "mcp").Map())) {
+			fmt.Fprintf(&b, "MCP server: %s\n", server)
+		}
+		d.add(name+"/"+file, path, b.String())
+	}
+	if folders != "" {
+		d.skills(name+"/skills", filepath.Join(folders, "skills"))
+		d.markdown(name+"/commands", filepath.Join(folders, "commands"))
+		d.markdown(name+"/agents", filepath.Join(folders, "agents"))
+	}
 }

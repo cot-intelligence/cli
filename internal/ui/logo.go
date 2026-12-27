@@ -108,7 +108,14 @@ func (s *Screen) Masthead(m Masthead, large bool) {
 	if m.Total > 0 {
 		text = append(text, s.meter(m.Done, m.Total, min(meterWidth, room)))
 	}
-	text = append(text, s.dim.Render(Cut(m.About, room)))
+	// It gets every line that is free above the website.
+	about := strings.Split(ansi.Wordwrap(m.About, room, ""), "\n")
+	if free := logoHeight - 1 - len(text); len(about) > free {
+		about = append(about[:free-1], strings.Join(about[free-1:], " "))
+	}
+	for _, line := range about {
+		text = append(text, s.dim.Render(Cut(line, room)))
+	}
 	for len(text) < logoHeight-1 {
 		text = append(text, "")
 	}

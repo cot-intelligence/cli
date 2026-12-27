@@ -21,9 +21,13 @@ const version = 1
 // Memory is everything cot remembers.
 type Memory struct {
 	Version int `json:"version"`
-	// Agreed is set once the person has agreed that an AI agent may read
+	// Agreed is set once the person has agreed that Claude Code may read
 	// excerpts of their sessions.
 	Agreed bool `json:"agreed"`
+	// OpenCode says whether that agent may also read sessions of OpenCode, which
+	// can be from another AI provider. It is nil until the person was asked.
+	OpenCode *bool    `json:"opencode,omitempty"`
+	Settings Settings `json:"settings,omitzero"`
 	// ToldAboutApp is set once the person knows that the full app's commands
 	// work from here.
 	ToldAboutApp bool `json:"told_about_app,omitempty"`
@@ -32,6 +36,27 @@ type Memory struct {
 	Scopes    map[string]*Scope    `json:"scopes"`
 	// Fixed are the changes that cot made, oldest first.
 	Fixed []Fixed `json:"fixed,omitempty"`
+}
+
+// Settings are what the person chose for every run. What is zero was not chosen.
+type Settings struct {
+	// NoAI keeps cot from starting agents.
+	NoAI bool `json:"no_ai,omitempty"`
+	// Investigator is the coding agent that investigates. Choosing OpenCode is
+	// also a yes to what it reads. Empty is Claude Code, which needs Agreed.
+	Investigator string `json:"investigator,omitempty"`
+	// OpenCodeModel is what OpenCode investigates with, as provider/model. It is
+	// saved with the choice, since it decides who gets to see the sessions.
+	OpenCodeModel string `json:"opencode_model,omitempty"`
+	// Sessions is the coding agent whose sessions are studied, or "" for all.
+	Sessions string `json:"sessions,omitempty"`
+	// Days is how far back to look.
+	Days int `json:"days,omitempty"`
+	// Model is what Claude Code investigates with. BudgetUSD is the limit for
+	// each agent, and RunBudgetUSD for all of them in a run.
+	Model        string  `json:"model,omitempty"`
+	BudgetUSD    float64 `json:"budget_usd,omitempty"`
+	RunBudgetUSD float64 `json:"run_budget_usd,omitempty"`
 }
 
 // Fixed is a finding that cot fixed. Its Fixed field says when.
@@ -86,9 +111,13 @@ type Point struct {
 }
 
 // Scope returns what is known about a project directory, or "" for all of
-// them, over a number of days. It starts empty.
-func (m *Memory) Scope(project string, days int) *Scope {
+// them, over a number of days. An agent limits it to its sessions, and "" is all
+// of them. It starts empty.
+func (m *Memory) Scope(project string, days int, agent string) *Scope {
 	key := fmt.Sprintf("%s:%d", project, days)
+	if agent != "" {
+		key += ":" + agent
+	}
 	s := m.Scopes[key]
 	if s == nil {
 		s = &Scope{}

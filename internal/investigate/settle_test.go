@@ -36,7 +36,7 @@ func history(t *testing.T, areaID, runs string, again bool, local ...finding.Fin
 		if again && len(before.Open()) > 0 {
 			look = investigate.Again
 		}
-		r, _, err := look(t.Context(), runner, areaByID(t, areaID), in)
+		r, err := look(t.Context(), runner, areaByID(t, areaID), in)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestASecondLookIsCheap(t *testing.T) {
 		{ID: "fixed", Title: "Fixed.", Challenge: &finding.Challenge{Passed: 1}},
 	}}}
 	runner := &answers{}
-	r, _, err := investigate.Again(t.Context(), runner, areaByID(t, "patterns"), in)
+	r, err := investigate.Again(t.Context(), runner, areaByID(t, "patterns"), in)
 	if err != nil {
 		t.Fatal(err)
 	}

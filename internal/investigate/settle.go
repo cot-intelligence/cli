@@ -14,7 +14,7 @@ const maxRejected = 12
 
 // Again has the open findings of an area challenged once more. That is all it
 // takes to settle them, so nothing new is looked for.
-func Again(ctx context.Context, runner Runner, a area.Area, in Input) (Result, float64, error) {
+func Again(ctx context.Context, runner Runner, a area.Area, in Input) (Result, error) {
 	in.Before.Findings = in.known(a)
 	var subjects []finding.Finding
 	for _, id := range in.Before.Open() {
@@ -27,11 +27,11 @@ func Again(ctx context.Context, runner Runner, a area.Area, in Input) (Result, f
 			subjects = append(subjects, *lead)
 		}
 	}
-	now, cost, err := challenge(ctx, runner, a, in, Result{}, subjects, false)
+	now, err := challenge(ctx, runner, a, in, Result{}, subjects, false)
 	if err != nil {
-		return Result{}, cost, err
+		return Result{}, err
 	}
-	return settle(in, now), cost, nil
+	return settle(in, now), nil
 }
 
 // Open returns the IDs of findings on which opinions are needed: those that

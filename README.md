@@ -2,7 +2,7 @@
 
 <img src="docs/logo.svg" width="264" alt="cot CLI">
 
-**Get more out of Claude Code.**<br>
+**Get more out of Claude Code and OpenCode.**<br>
 See what slows you and your agent down, and fix it with one key.
 
 [![Release](https://img.shields.io/github/v/release/cot-intelligence/cli?style=flat-square&label=release&color=0F5B3E)](https://github.com/cot-intelligence/cli/releases) [![CI](https://img.shields.io/github/actions/workflow/status/cot-intelligence/cli/ci.yml?branch=main&style=flat-square&label=checks)](https://github.com/cot-intelligence/cli/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-AGPL--3.0-0F5B3E?style=flat-square)](LICENSE)
@@ -17,7 +17,7 @@ See what slows you and your agent down, and fix it with one key.
 
 You repeat yourself. The agent says "done" when it is not. It opens your `.env`. Every session, the same things, and nobody writes them down.
 
-They are written down, though: Claude Code saves every session on your machine. `cot` reads them, shows what keeps going wrong, and has the fix ready.
+They are written down, though: Claude Code and OpenCode save every session on your machine. `cot` reads them, shows what keeps going wrong, and has the fix ready.
 
 - **One look.** What happens, how often, and the exact lines that would change it.
 - **One key.** Enter makes the change. Nothing to copy, and nothing to set up.
@@ -35,7 +35,7 @@ Then run it:
 cot
 ```
 
-It works best with [Claude Code](https://claude.com/claude-code) installed. Without it you get the local checks only.
+It works best with [Claude Code](https://claude.com/claude-code) or [OpenCode](https://opencode.ai) 2 installed. Without either you get the local checks only.
 
 <details>
 <summary><b>Install script</b>, for macOS and Linux</summary>
@@ -91,7 +91,7 @@ Fixes stay when you remove `cot`, so first undo any you no longer want. What it 
 |---|---|---|
 | **Security** | The agent force-pushes without being asked, or opens your `.env` | A permission rule or a guard that blocks it, or asks you first |
 | **Your habits** | You type "commit and push" after every change | A slash command that does it |
-| **The agent's habits** | It says "fixed" without trying it | A rule in `CLAUDE.md` |
+| **The agent's habits** | It says "fixed" without trying it | A rule in `CLAUDE.md` or `AGENTS.md` |
 | **Cost** | It prints whole files, or one session runs for days | A limit on output, and a reminder to start a new session |
 | **Clutter** | Hundreds of skills you never use | Hides them from the agent. You can still call them by name |
 
@@ -100,7 +100,7 @@ It looks at the last 30 days. These are patterns, not proof: press `w` to see wh
 ## How it works
 
 1. **Local checks** count what can be counted, in seconds.
-2. **Your own Claude Code investigates**, if you agree. Eight agents each study one area.
+2. **Your own Claude Code or OpenCode investigates**, if you agree. Eight agents each study one area.
 3. **Every finding is challenged.** Another agent, which did not write it, tries to prove it wrong: is it true, does it keep happening, did you ask for it, does it do harm, and does the fix end it? What does not hold up is left out. If only the fix is off, it is corrected, and challenged again.
 4. **It takes two runs.** Agents judge differently each time, so a finding appears once it held up in two runs in a row, and goes only after two in a row speak against it. The first time, both happen at once. After that, the second look at something new comes the next time you start `cot`, and is much quicker. What `cot` counted itself needs one, and a danger shows at once, marked "Not certain".
 5. **`cot` checks their work.** Quotes must really exist, a permission rule must catch something that happened, and a fix must be safe to make. A session and its forks count as one conversation.
@@ -108,7 +108,7 @@ It looks at the last 30 days. These are patterns, not proof: press `w` to see wh
 
 A fix only ever adds something. It never loosens a permission, and leaves a file alone if it does not understand it. Community tools are the exception: Enter opens their page, and you decide.
 
-Permission rules and guards are enforced by Claude Code. Rules in `CLAUDE.md` are requests, which the agent can still ignore, so `cot` only uses them when nothing stronger fits. All of them apply from your next session.
+Permission rules and guards are enforced by the agent's program. Rules in `CLAUDE.md` and `AGENTS.md` are requests, which the agent can still ignore, so `cot` only uses them when nothing stronger fits. All of them apply from your next session.
 
 Guards come with `cot`. Agents can suggest one by name, but never write or change one:
 
@@ -121,11 +121,20 @@ Guards come with `cot`. Agents can suggest one by name, but never write or chang
 
 The first three are hooks in Claude Code's settings that run `cot` for a moment. They send nothing, and do nothing once `cot` is removed. They catch common cases, not every trick, so they do not replace care.
 
+### With OpenCode
+
+A fix goes where the habit was seen: into the setup of Claude Code, of OpenCode, or of both. One `u` takes all of it back. What is different for OpenCode:
+
+- **Permission rules** are written in OpenCode's own form, and need OpenCode 2. The last rule that matches wins there, so `cot` never adds one that would loosen what you block.
+- **Hooks of guards** do not exist there. OpenCode gets the same as an instruction, which it can ignore. `short-output` is a real limit in both.
+- **A config with comments** is left alone. Hiding unused skills works for Claude Code only.
+- **The investigation** can run with it: choose OpenCode under "Investigate using" in the settings. It gets `cot`'s read-only tools and none of your plugins, servers and instructions. The answers are only as good as the model, and small ones may fail. It studies one area at a time and keeps each one that is done. If your plan runs out, the next start goes on with the rest. A whole investigation can use up a small plan, such as five hours of OpenCode Go. If Claude Code investigates, `cot` asks separately before it reads OpenCode sessions.
+
 ## Privacy
 
 - **No account, no background process, no telemetry.** It runs when you run it.
 - **Local checks send nothing.** Use `--no-ai` to keep everything on your machine.
-- **When your Claude Code investigates,** the parts it reads go to the AI provider you already use, and count against your plan or API bill. `cot` asks before the first time.
+- **When your coding agent investigates,** the parts it reads go to an AI provider you already use, and count against your plan or API bill. With Claude Code that is Anthropic, and `cot` asks once more before it includes OpenCode sessions. With OpenCode it is the provider of the model you choose, for the sessions of both. `cot` asks before the first time. OpenCode saves its investigation as a session, which `cot` deletes again.
 - **The agents can only read,** through `cot`'s own tools. They get no shell, files or network.
 - **Values that look like secrets are hidden,** but it cannot recognize every secret. Check output before you share it.
 
@@ -138,7 +147,10 @@ The first three are hooks in Claude Code's settings that run `cot` for a moment.
 | `x` | Not useful: do not show it again |
 | `w` | Show everything, with where it was seen |
 | `↑` `↓` | Choose |
+| `tab` | Settings, and back |
 | `q` | Quit |
+
+The settings hold what counts for every run: which agent investigates (Claude Code, OpenCode or none), whose sessions to study (Claude Code, OpenCode or all), what the agent may read, how far back to look, the model, and the limits for each agent and for a whole run. You can also bring back findings you hid. A flag overrules a setting for one run.
 
 Inside a git project, `cot` looks at that project. Anywhere else it looks at everything.
 
@@ -149,12 +161,14 @@ Inside a git project, `cot` looks at that project. Anywhere else it looks at eve
 |---|---|
 | `--global` | Look at every project |
 | `--project <dir>` | Look at the project in that directory |
-| `--since 7d` | How far back to look, in days or weeks. The default is `30d` |
+| `--since 7d` | How far back to look, in days or weeks. The default is `30d`, or what you set |
+| `--sessions opencode` | Whose sessions to look at: `claude`, `opencode` or `all`. Each has results of its own |
 | `--no-ai` | Do not start agents. Saved results are still shown |
-| `--ai` | Let agents investigate without asking, also from a script |
+| `--ai` | Let agents investigate without asking, also from a script. What reaches OpenCode, or comes from it, still needs your yes once |
 | `--fresh` | Investigate everything again, not only after 20 new messages |
 | `--budget 1` | Spending limit for each agent, in dollars at API prices |
-| `--model sonnet` | Claude model that investigates |
+| `--run-budget 5` | Spending limit for the whole run, in dollars at API prices. The default is 10 |
+| `--model sonnet` | Model that investigates. For OpenCode written as `provider/model` |
 | `--json` | Print JSON |
 
 </details>
@@ -194,7 +208,7 @@ When a case is unclear, `cot` stays quiet rather than raise a false alarm, so it
 | | cot CLI | [cot](https://github.com/cot-intelligence/cot) |
 |---|---|---|
 | **What it is** | A command you run now and then | A dashboard that runs in the background |
-| **Looks at** | Saved Claude Code sessions | Live activity of many coding agents |
+| **Looks at** | Saved Claude Code and OpenCode sessions | Live activity of many coding agents |
 | **Good for** | Better habits, with fixes ready to make | Watching what your agents do |
 
 ### If you have both

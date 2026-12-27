@@ -100,6 +100,24 @@ func TestLogo(t *testing.T) {
 	}
 }
 
+// TestMastheadShowsAllOfIt: beside the logo there is room for a second line.
+func TestMastheadShowsAllOfIt(t *testing.T) {
+	const about = "All projects, 16 OpenCode sessions, last 30 days"
+	for width := 40; width <= 100; width++ {
+		out := ansi.Strip(render(t, width, func(s *Screen) {
+			s.Masthead(Masthead{Title: "2 things to fix", Total: 2, About: about}, true)
+		}))
+		if lines := strings.Split(strings.TrimSpace(out), "\n"); len(lines) > logoHeight {
+			t.Errorf("%d columns: %d lines", width, len(lines))
+		}
+		for _, word := range strings.Fields(about) {
+			if width >= len(about) && !strings.Contains(out, word) {
+				t.Errorf("%d columns: %q is missing:\n%s", width, word, out)
+			}
+		}
+	}
+}
+
 func TestLogoStaysGreen(t *testing.T) {
 	// 22 is the dark green among the 256 colors; its neighbor 23 is teal.
 	if got := ansi.Convert256(brandGroundOfFew); got != 22 {

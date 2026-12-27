@@ -97,9 +97,9 @@ func toChallenge(a area.Area, in Input, found Result) []finding.Finding {
 // challenge has another agent try to disprove the subjects. It returns r with
 // only what holds, with one exception: a danger stays, along with the doubt,
 // unless the doubt has a quote to show. With repair, it may correct a fix.
-func challenge(ctx context.Context, runner Runner, a area.Area, in Input, r Result, subjects []finding.Finding, repair bool) (Result, float64, error) {
+func challenge(ctx context.Context, runner Runner, a area.Area, in Input, r Result, subjects []finding.Finding, repair bool) (Result, error) {
 	if len(subjects) == 0 {
-		return r, 0, nil
+		return r, nil
 	}
 	about := "challenging " + text.Count(len(subjects), "finding")
 	in.doing(about)
@@ -108,13 +108,13 @@ func challenge(ctx context.Context, runner Runner, a area.Area, in Input, r Resu
 		Doing: func(what string) { in.doing("challenging: " + what) },
 	})
 	if err != nil {
-		return Result{}, reply.CostUSD, fmt.Errorf("challenge: %w", err)
+		return Result{}, fmt.Errorf("challenge: %w", err)
 	}
 	var answer struct {
 		Rulings []ruling `json:"rulings"`
 	}
 	if err := json.Unmarshal(reply.Output, &answer); err != nil {
-		return Result{}, reply.CostUSD, fmt.Errorf("the challenger's answer could not be read: %w", err)
+		return Result{}, fmt.Errorf("the challenger's answer could not be read: %w", err)
 	}
 
 	kept := Result{Findings: []finding.Finding{}, Rejected: r.Rejected, Leads: map[string]finding.Challenge{}}
@@ -140,7 +140,7 @@ func challenge(ctx context.Context, runner Runner, a area.Area, in Input, r Resu
 			kept.rule(in.Library, f, said)
 		}
 	}
-	return kept, reply.CostUSD, nil
+	return kept, nil
 }
 
 // rule decides about a finding that an agent came up with.

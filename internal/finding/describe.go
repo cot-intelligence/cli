@@ -2,9 +2,12 @@ package finding
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/cot-intelligence/cli/internal/guard"
+	"github.com/cot-intelligence/cli/internal/permission"
+	"github.com/cot-intelligence/cli/internal/session"
 	"github.com/cot-intelligence/cli/internal/text"
 )
 
@@ -34,8 +37,21 @@ func (f Fix) Lines() []string {
 	for _, rule := range f.Ask {
 		lines = append(lines, "ask first  "+rule)
 	}
+	openCode := slices.Contains(f.Agents, session.OpenCode)
 	if g := guard.Find(f.Name); f.Kind == Guard && g != nil {
-		lines = append(lines, g.When+"  "+g.Does)
+		if !openCode || len(f.Agents) > 1 || g.Instruction == "" {
+			lines = append(lines, g.When+"  "+g.Does)
+		}
+		if openCode && g.Instruction != "" {
+			lines = append(lines, "OpenCode is told  "+g.Instruction)
+		}
+	}
+	if f.Kind == Setting && openCode {
+		n := 0
+		for _, rule := range slices.Concat(f.Deny, f.Ask) {
+			n += len(permission.ForOpenCode(rule, ""))
+		}
+		lines = append(lines, "for OpenCode, written as "+text.Count(n, "rule")+" of its own")
 	}
 	if len(f.Hide) > 0 {
 		lines = append(lines, strings.Join(f.Hide, ", "))

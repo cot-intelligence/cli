@@ -16,7 +16,7 @@ func challengeWith(t *testing.T, areaID, answer, rulings string, local ...findin
 	l, one, two := material()
 	fill := strings.NewReplacer("ONE", one, "TWO", two, "FIELDS", fields, "FIX", fix, "QUOTES", twoQuotes)
 	runner := &answers{output: fill.Replace(fill.Replace(answer)), rulings: fill.Replace(rulings)}
-	r, _, err := investigate.Area(t.Context(), runner, areaByID(t, areaID), investigate.Input{Library: l, Local: local})
+	r, err := investigate.Area(t.Context(), runner, areaByID(t, areaID), investigate.Input{Library: l, Local: local})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestTheChallengerGetsFactsFromCode(t *testing.T) {
 func TestSetAsideIsNotFoundAgain(t *testing.T) {
 	l, _, _ := material()
 	runner := &answers{output: noFindings}
-	_, _, err := investigate.Area(t.Context(), runner, areaByID(t, "patterns"), investigate.Input{
+	_, err := investigate.Area(t.Context(), runner, areaByID(t, "patterns"), investigate.Input{
 		Library: l, Before: investigate.Result{Rejected: []investigate.Rejection{{ID: "x", Title: "You ask to commit.", Reason: "It is one conversation."}}},
 	})
 	if err != nil {
@@ -218,7 +218,7 @@ func TestARealFindingIsRepaired(t *testing.T) {
 	l, _, _ := material()
 	in := investigate.Input{Library: l, Before: r}
 	runner = &answers{rulings: strings.Replace(ruling, "FIXED", good, 1)}
-	r, _, err := investigate.Again(t.Context(), runner, areaByID(t, "patterns"), in)
+	r, err := investigate.Again(t.Context(), runner, areaByID(t, "patterns"), in)
 	if err != nil || len(r.Findings) != 0 || strings.Contains(runner.challenge.Prompt, "repaired") || strings.Contains(string(runner.challenge.Schema), "repaired") {
 		t.Errorf("err = %v, got %+v", err, r)
 	}

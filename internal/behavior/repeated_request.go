@@ -31,7 +31,7 @@ var repeatedRequest = detector{
 					continue
 				}
 				words := requestWords(e.Text)
-				if len(words) == 0 || isGoAhead(words) {
+				if len(words) == 0 || isGoAhead(words) || isNicety(words) {
 					continue
 				}
 				key := strings.Join(words, " ")
@@ -72,6 +72,25 @@ var repeatedRequest = detector{
 			fix:      asCommand(repeated[0].first),
 		}
 	},
+}
+
+var (
+	niceties = strings.Fields(`hi hello hey hiya greetings morning afternoon evening thanks thank thx ty cheers bye goodbye`)
+	// nicetyRest may come along without turning a nicety into a request.
+	nicetyRest = strings.Fields(`there good again how are you all a lot so very much many for that this the help claude opencode`)
+)
+
+// isNicety reports whether a message only greets or thanks.
+func isNicety(words []string) bool {
+	nice := false
+	for _, w := range words {
+		if slices.Contains(niceties, w) {
+			nice = true
+		} else if !slices.Contains(nicetyRest, w) {
+			return false
+		}
+	}
+	return nice
 }
 
 // asCommand turns a request into a slash command.

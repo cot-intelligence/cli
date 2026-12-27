@@ -26,7 +26,7 @@ type Ranked struct {
 // Judge has an agent compare the findings of all areas. It can only order
 // and join them: what is shown held up more than once, so the opinion of one more
 // agent does not take it away.
-func Judge(ctx context.Context, runner Runner, findings []finding.Finding) (Verdict, float64, error) {
+func Judge(ctx context.Context, runner Runner, findings []finding.Finding) (Verdict, error) {
 	var b strings.Builder
 	b.WriteString("Several agents each studied one area. Put their findings together for the person, who will act on only one or two.\n\n")
 	for _, f := range findings {
@@ -50,13 +50,13 @@ Use only the IDs above, each once.`)
 		},
 	})})
 	if err != nil {
-		return Verdict{}, reply.CostUSD, err
+		return Verdict{}, err
 	}
 	var v Verdict
 	if err := json.Unmarshal(reply.Output, &v); err != nil {
-		return Verdict{}, reply.CostUSD, fmt.Errorf("the agent's answer could not be read: %w", err)
+		return Verdict{}, fmt.Errorf("the agent's answer could not be read: %w", err)
 	}
-	return v, reply.CostUSD, nil
+	return v, nil
 }
 
 func idsOf(findings []finding.Finding) []string {

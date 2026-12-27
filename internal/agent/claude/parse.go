@@ -7,13 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"hash/fnv"
 	"io"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/cot-intelligence/cli/internal/session"
 )
@@ -105,7 +103,7 @@ func parse(ctx context.Context, r io.Reader, path string) (*session.Session, err
 	p := parser{
 		session: &session.Session{
 			ID:       strings.TrimSuffix(filepath.Base(path), ".jsonl"),
-			Agent:    "Claude Code",
+			Agent:    session.ClaudeCode,
 			Path:     path,
 			Subagent: filepath.Base(filepath.Dir(path)) == "subagents",
 		},
@@ -276,8 +274,7 @@ func (p *parser) finish(b block, extra json.RawMessage) {
 		return
 	}
 	output := contentText(b.Content)
-	call.OutputChars = utf8.RuneCountInString(output)
-	call.Output = excerpt(output, call.OutputChars)
+	call.SetOutput(output)
 	call.Outcome = session.Succeeded
 	if b.IsError {
 		call.Outcome = session.Failed
@@ -302,23 +299,6 @@ func (p *parser) finish(b block, extra json.RawMessage) {
 			call.Edited = result.BashEditDiff.ChangedFiles
 		}
 	}
-}
-
-// Long results are mostly noise. The start says what it is, and the end how it
-// went.
-const (
-	excerptStart = 1200
-	excerptEnd   = 800
-)
-
-func excerpt(output string, chars int) string {
-	if chars <= excerptStart+excerptEnd {
-		return output
-	}
-	runes := []rune(output)
-	return string(runes[:excerptStart]) +
-		fmt.Sprintf("\n[%d characters left out]\n", chars-excerptStart-excerptEnd) +
-		string(runes[chars-excerptEnd:])
 }
 
 func newCall(b block) *session.Call {
@@ -347,11 +327,7 @@ func newCall(b block) *session.Call {
 	case "Skill":
 		call.Op, call.Target = session.OpSkill, input.Skill
 	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(b.Name))
-	_, _ = h.Write([]byte{0})
-	_, _ = h.Write(same)
-	call.Fingerprint = h.Sum64()
+	call.Fingerprint = session.Fingerprint(b.Name, same)
 	return call
 }
 

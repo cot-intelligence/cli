@@ -36,7 +36,7 @@ type Unreadable struct {
 // Diagnose checks every installed agent, and the sessions of the last days.
 func (m Machine) Diagnose(ctx context.Context, days int) (*Diagnosis, error) {
 	d := &Diagnosis{Unreadable: []Unreadable{}, Commands: commandsNamed(buildinfo.Name, m.SearchPath)}
-	for _, source := range m.sources() {
+	for _, source := range m.sources("") {
 		refs, err := source.Discover(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("find %s sessions: %w", source.Name(), err)
@@ -49,7 +49,7 @@ func (m Machine) Diagnose(ctx context.Context, days int) (*Diagnosis, error) {
 	}
 	d.Skills = len(skills)
 
-	loaded, err := m.load(ctx, days)
+	loaded, err := m.load(ctx, days, "")
 	if err != nil {
 		return nil, err
 	}

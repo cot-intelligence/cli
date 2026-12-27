@@ -26,7 +26,7 @@ func New(configDir string) *Source {
 }
 
 // Name implements agent.Source.
-func (*Source) Name() string { return "Claude Code" }
+func (*Source) Name() string { return session.ClaudeCode }
 
 // Root implements agent.Source.
 func (s *Source) Root() string { return s.root }

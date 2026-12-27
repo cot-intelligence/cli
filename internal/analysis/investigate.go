@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -19,8 +20,14 @@ import (
 // area again. Fewer can hardly change the answer.
 const enoughNew = 20
 
-// atOnce is how many areas are investigated at the same time.
-const atOnce = 4
+// Pace says how an investigation may use a plan.
+type Pace struct {
+	// AtOnce is how many areas are investigated at the same time. If a plan
+	// runs out, what was going on is lost, so a small one needs a low number.
+	AtOnce int
+	// AgentUSD is what one agent may cost, and RunUSD all of them together.
+	AgentUSD, RunUSD float64
+}
 
 // Look is an area to study in this run.
 type Look struct {
@@ -89,14 +96,21 @@ type Watch struct {
 
 // Investigate has agents study the given areas and records what they find. One
 // area that fails does not stop the others; the report says why it is missing.
-func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *memory.Memory, known *memory.Scope, areas []Look, watch Watch) error {
+// A limit does stop them. What was finished until then counts, and Due returns
+// the rest the next time.
+func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *memory.Memory, known *memory.Scope, areas []Look, pace Pace, watch Watch) error {
 	local := s.Report.Findings
 	var (
 		mu       sync.Mutex
 		wg       sync.WaitGroup
-		slots    = make(chan struct{}, atOnce)
-		failures = map[string]string{}
+		slots    = make(chan struct{}, pace.AtOnce)
+		failures = map[string]error{}
+		meter    = &investigate.Meter{Runner: runner, LimitUSD: pace.RunUSD}
 	)
+	defer func() {
+		used := meter.Used()
+		s.Report.CostUSD, s.Report.Tokens = used.CostUSD, used.Tokens
+	}()
 	// Read what is known before the first agent can change it.
 	before := results(known)
 	var fixed []finding.Finding
@@ -105,9 +119,16 @@ func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *m
 	}
 	for _, a := range areas {
 		in := investigate.Input{Library: s.Library, Local: local, Before: s.current(before[a.ID]), Done: s.done(m), Fixed: fixed, Projects: s.projects, Doing: func(what string) { watch.Doing(a.Area, what) }}
+		slots <- struct{}{} // here, so that they start in order
 		wg.Go(func() {
-			slots <- struct{}{}
 			defer func() { <-slots }()
+			if err := meter.Reserve(pace.AgentUSD); err != nil {
+				mu.Lock()
+				defer mu.Unlock()
+				failures[a.ID] = err
+				watch.Done(a.Area, investigate.Result{}, err)
+				return
+			}
 			mu.Lock()
 			look, at := investigate.Area, s.now
 			if a.Again {
@@ -116,22 +137,20 @@ func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *m
 			}
 			first := !known.Areas[a.ID].Usable()
 			mu.Unlock()
-			result, cost, err := look(ctx, runner, a.Area, in)
+			result, err := look(ctx, meter, a.Area, in)
 			if err == nil && first && len(result.Open()) > 0 {
 				// The person is new here, so do not make them come back for the
 				// second opinion. If it fails, it can still wait.
 				in.Before = result
-				settled, more, againErr := investigate.Again(ctx, runner, a.Area, in)
-				if cost += more; againErr == nil {
+				if settled, err := investigate.Again(ctx, meter, a.Area, in); err == nil {
 					result = settled
 				}
 			}
 
 			mu.Lock()
 			defer mu.Unlock()
-			s.Report.CostUSD += cost
 			if err != nil {
-				failures[a.ID] = err.Error()
+				failures[a.ID] = err
 			} else {
 				known.Replace(a.ID, at, result)
 			}
@@ -142,7 +161,14 @@ func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *m
 	}
 	wg.Wait()
 	for _, a := range area.All {
-		s.Report.Areas = append(s.Report.Areas, AreaStatus{ID: a.ID, Error: failures[a.ID]})
+		status := AreaStatus{ID: a.ID}
+		if err := failures[a.ID]; Stopped(err) {
+			status.Left = true
+			s.Report.Stopped = err.Error()
+		} else if err != nil {
+			status.Error = err.Error()
+		}
+		s.Report.Areas = append(s.Report.Areas, status)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -155,14 +181,18 @@ func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *m
 	if len(findings) < 2 {
 		return nil
 	}
-	verdict, cost, err := investigate.Judge(ctx, runner, findings)
-	s.Report.CostUSD += cost
+	verdict, err := investigate.Judge(ctx, meter, findings)
 	if err != nil {
 		// Without a verdict the findings are still good, only less well ordered.
 		return ctx.Err()
 	}
 	known.Verdict = verdict
 	return nil
+}
+
+// Stopped reports whether an area is only missing because of a limit.
+func Stopped(err error) bool {
+	return errors.Is(err, investigate.ErrPlanLimit) || errors.Is(err, investigate.ErrRunLimit)
 }
 
 func results(known *memory.Scope) map[string]investigate.Result {
@@ -198,6 +228,9 @@ func (s *Study) Complete(m *memory.Memory, known *memory.Scope) {
 				continue
 			}
 			f.Fix = &fix
+		}
+		if missing := s.unfixed(m, f); f.Fix != nil && len(missing) > 0 {
+			f.Fix = f.Fix.For(missing)
 		}
 		if percent, ok := s.percent(f); ok {
 			f.Trend = known.Track(f.ID, s.now, percent)
@@ -238,6 +271,9 @@ func (s *Study) fixed(m *memory.Memory, now []finding.Finding) []finding.Finding
 		if finding.Find(fixed, f.ID) != nil {
 			continue
 		}
+		if of := s.Report.Agent; of != "" && f.Fix != nil && len(f.Fix.Agents) > 0 && !slices.Contains(f.Fix.Agents, of) {
+			continue // fixed for an agent that is not looked at
+		}
 		if f.Fix != nil && f.Fix.Kind == finding.Setting {
 			// A saved rule may be from before cot knew that it does harm.
 			fix := change.Usable(*f.Fix)
@@ -247,6 +283,9 @@ func (s *Study) fixed(m *memory.Memory, now []finding.Finding) []finding.Finding
 			f.Fix = &fix
 		}
 		current := finding.Find(now, f.ID)
+		if current != nil && current.Fix != nil && len(s.unfixed(m, *current)) > 0 {
+			continue // another agent does it too, and has no fix yet
+		}
 		if current == nil && f.Fixed.Before(s.now.AddDate(0, 0, -s.Report.Days)) {
 			continue
 		}
@@ -264,6 +303,24 @@ func (s *Study) fixed(m *memory.Memory, now []finding.Finding) []finding.Finding
 		fixed = append(fixed, f)
 	}
 	return fixed
+}
+
+// unfixed returns the agents that a finding still needs a fix for, if cot fixed
+// it for only some of them. It returns nothing if there is no fix at all.
+func (s *Study) unfixed(m *memory.Memory, f finding.Finding) []string {
+	if f.Fix == nil {
+		return nil
+	}
+	missing, some := f.Fix.Agents, false
+	for _, done := range m.FixedIn(s.Report.Project) {
+		if done.Finding.ID == f.ID && done.Finding.Fix != nil {
+			missing, some = done.Finding.Fix.Missing(missing), true
+		}
+	}
+	if !some {
+		return nil
+	}
+	return missing
 }
 
 // outdated reports whether everything that shows a finding is from before the

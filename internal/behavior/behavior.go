@@ -56,7 +56,7 @@ func Analyze(in Input) []finding.Finding {
 		rank[d.id] = d.weight * len(sessions)
 		findings = append(findings, hideSecrets(finding.Finding{
 			ID: d.id, Subject: d.subject, Security: d.security,
-			Title: d.title, Impact: r.impact, Fix: cmp.Or(r.fix, d.fix),
+			Title: d.title, Impact: r.impact, Fix: cmp.Or(r.fix, d.fix).For(finding.Agents(r.evidence)),
 			Sessions: len(sessions), Count: len(r.evidence), Counted: true, Causes: r.causes, Evidence: r.evidence,
 		}))
 	}

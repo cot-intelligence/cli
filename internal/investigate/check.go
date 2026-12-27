@@ -75,7 +75,7 @@ func verify(a area.Area, in Input, c claim) (finding.Finding, bool) {
 		if !ok {
 			continue
 		}
-		evidence := finding.Evidence{Path: place.Path, Time: place.Time, Detail: redact.Line(e.Quote, maxQuote)}
+		evidence := finding.Evidence{Path: place.Path, Agent: place.Agent, Time: place.Time, Detail: redact.Line(e.Quote, maxQuote)}
 		if place.Session != nil {
 			evidence.SessionID, evidence.Dir = place.Session.ID, place.Session.Dir
 			sessions[place.Session.Conversation()] = true
@@ -117,6 +117,10 @@ func asLead(f, lead finding.Finding) finding.Finding {
 	f.ID, f.Security = lead.ID, lead.Security
 	f.Sessions, f.Count, f.Causes, f.Measure = lead.Sessions, lead.Count, lead.Causes, nil
 	f.Counted = true
+	if f.Fix != nil && lead.Fix != nil {
+		// The agent gave only a few examples, perhaps all from one coding agent.
+		f.Fix = f.Fix.For(lead.Fix.Agents)
+	}
 	f.Fix = finding.Stronger(f.Fix, lead.Fix)
 	if f.Fix.Same(lead.Fix) {
 		f.Fix, f.Title, f.Impact, f.Evidence = lead.Fix, lead.Title, lead.Impact, lead.Evidence
@@ -144,7 +148,10 @@ func checkFix(a area.Area, in Input, p *proposal, evidence []finding.Evidence) *
 	if p == nil || !allows(a, p.Kind) {
 		return nil
 	}
-	fix := finding.Fix{Kind: p.Kind, About: redact.Line(p.About, maxQuote)}
+	fix := finding.Fix{Kind: p.Kind, About: redact.Line(p.About, maxQuote), Agents: finding.Agents(evidence)}
+	if len(fix.Agents) == 0 {
+		fix.Agents = in.Library.Agents()
+	}
 	switch p.Kind {
 	case finding.Tool:
 		entry, ok := catalog.Find(p.Name)

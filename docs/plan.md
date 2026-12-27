@@ -115,12 +115,12 @@ How it does that:
 
 ## What it collects
 
-| | Claude Code | Codex | Cursor |
-|---|---|---|---|
-| Sessions | Yes | Yes | Yes, without tokens or timestamps |
-| Instructions | `CLAUDE.md` | `AGENTS.md` | rules |
-| Skills, plugins, MCP servers | Yes | Yes | Yes |
-| Hooks and permissions | Yes | Yes | Yes |
+| | Claude Code | OpenCode | Codex | Cursor |
+|---|---|---|---|---|
+| Sessions | Yes | Yes | Yes | Yes, without tokens or timestamps |
+| Instructions | `CLAUDE.md` | `AGENTS.md` | `AGENTS.md` | rules |
+| Skills, plugins, MCP servers | Yes | Without plugins | Yes | Yes |
+| Hooks and permissions | Yes | Permissions | Yes | Yes |
 
 The session row is based on sample files from one machine. The exact setup files for each agent still need checking against its documentation.
 
@@ -206,7 +206,7 @@ The flags that did it: `--tools "" --strict-mcp-config --mcp-config <cot> --allo
 
 ### Running it
 
-**Decided 2026-12-25:** use the coding agent the person already has, for example `claude -p`. `cot` never asks for an API key.
+**Decided 2026-12-25:** use the coding agent the person already has, for example `claude -p`. `cot` never asks for an API key. Since 2026-12-27 it can be OpenCode too, chosen in the settings.
 
 - Claude Code comes first. Codex follows once its command-line options are checked. Cursor is analysed, but whether it can run the AI step is unknown.
 - With several agents installed, use the one with the most sessions in scope. `--with <agent>` overrides it.
@@ -377,7 +377,7 @@ internal/change/      makes a fix in the setup, and undoes it
 2. **Recommend. Built.** The engine, its areas and memory, plus the starter list of tools and skills. Done when most findings make their owner say "yes, I do that", and the suggested tool fits.
 3. **Change.** Apply and undo, including security guardrails and tailored skills. Done when a change can be applied and reversed exactly, and a tailored skill gets used in later sessions without being asked for.
 4. **Follow up.** `cot progress`. Done when it shows a real behavior moving over a few weeks of use.
-5. **Codex and Cursor.** The first public release no longer waits for this.
+5. **More agents.** OpenCode is built: sessions, local checks and fixes. The AI step still runs with Claude Code. Codex and Cursor are next. The first public release no longer waits for this.
 6. **Shared list.** Move the starter list to a public repo that both products read, and grow it.
 
 Speed target: the local results in under 2 seconds with 1 GB of sessions on disk. Milestone 1 takes about 1.3 seconds; looking back a full year takes about 2.4.
