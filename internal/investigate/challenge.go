@@ -42,6 +42,7 @@ For each, give the reason in one plain sentence of at most 30 words, written to 
 type ruling struct {
 	ID     string `json:"id"`
 	Ruling string `json:"ruling"`
+	Doubt  string `json:"doubt"`
 	Reason string `json:"reason"`
 	Title  string `json:"title"`
 	Impact string `json:"impact"`
@@ -148,12 +149,13 @@ func (r *Result) ruleOnLead(f, lead finding.Finding, said ruling) {
 		if told {
 			r.Findings = append(r.Findings, f)
 		}
-	case inOwnWords:
-		// Only how the agent told it is wrong. The local check stands by itself.
+	case inOwnWords && !slices.Contains([]string{"habit", "wanted", "harm"}, said.Doubt):
+		// Only how the agent told it is wrong, so the local check was not ruled on.
+		r.Leads[f.ID] = finding.Challenge{Reason: unconfirmed, Doubt: true}
 	case lead.Security:
 		r.Leads[f.ID] = finding.Challenge{Reason: said.Reason, Doubt: true}
 	default:
-		r.Rejected = append(r.Rejected, Rejection{ID: f.ID, Title: f.Title, Reason: said.Reason})
+		r.Rejected = append(r.Rejected, Rejection{ID: f.ID, Title: lead.Title, Reason: said.Reason})
 	}
 }
 

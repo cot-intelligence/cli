@@ -118,9 +118,14 @@ func Combine(local []finding.Finding, results map[string]Result) (findings []fin
 	}
 	for _, f := range local {
 		if !hasID(findings, f.ID) && !rejected[f.ID] {
-			if c, ok := results[f.Area].Leads[f.ID]; ok {
-				f.Challenge = &c
-			} else if c, ok := doubts[f.ID]; ok {
+			if r, investigated := results[f.Area]; investigated {
+				// Nothing is shown as if it had passed when it was not ruled on.
+				c := finding.Challenge{Reason: unconfirmed, Doubt: true}
+				if said, ok := r.Leads[f.ID]; ok {
+					c = said
+				} else if said, ok := doubts[f.ID]; ok {
+					c = said
+				}
 				f.Challenge = &c
 			}
 			findings = append(findings, f)

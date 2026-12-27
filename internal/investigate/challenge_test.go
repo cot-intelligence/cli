@@ -87,13 +87,50 @@ func TestLocalChecksAreChallengedToo(t *testing.T) {
 	if len(got) != 1 || got[0].Challenge == nil || !got[0].Challenge.Doubt {
 		t.Errorf("a counted danger stays, with the doubt: %+v", got)
 	}
+}
 
-	// The agent narrowed the lead down to something that is not so. What was
-	// counted still is.
-	r, _ = challengeWith(t, "patterns", `{"findings":[{"id":"x","lead":"go-aheads",FIELDS,FIX,QUOTES}],"rejected_leads":[]}`, refute("go-aheads"), aheads)
-	got, _ = investigate.Combine([]finding.Finding{aheads}, map[string]investigate.Result{"patterns": r})
-	if len(got) != 1 || got[0].Title != aheads.Title || got[0].Fix.Name != "go" {
-		t.Errorf("want the local check as it was: %+v", got)
+// TestANarrowedLeadThatFails: the agent told a lead in its own words, and those
+// are refuted. What was counted still happened, but nothing is shown without
+// the outcome of a challenge.
+func TestANarrowedLeadThatFails(t *testing.T) {
+	aheads := finding.Finding{ID: "go-aheads", Area: "patterns", Title: "You say go on.", Sessions: 7, Counted: true, Fix: &finding.Fix{Kind: finding.Command, Name: "go"}}
+	danger := aheads
+	danger.Security = true
+	const answer = `{"findings":[{"id":"x","lead":"go-aheads",FIELDS,FIX,QUOTES}],"rejected_leads":[]}`
+	for _, tt := range []struct {
+		name, doubt string
+		lead        finding.Finding
+		want        string // the reason next to the local check, or "" if it is left out
+	}{
+		{"only the telling is wrong", "true", aheads, "It could not be confirmed."},
+		{"the fix does not fit the telling", "fix", aheads, "It could not be confirmed."},
+		{"it was wanted, however it is told", "wanted", aheads, ""},
+		{"it did no harm", "harm", aheads, ""},
+		{"a danger that was wanted", "wanted", danger, "You asked for it."},
+	} {
+		r, _ := challengeWith(t, "patterns", answer, `{"rulings":[{"id":"go-aheads","ruling":"refuted","doubt":"`+tt.doubt+`","reason":"You asked for it."}]}`, tt.lead)
+		got, setAside := investigate.Combine([]finding.Finding{tt.lead}, map[string]investigate.Result{"patterns": r})
+		if tt.want == "" {
+			if len(got) != 0 || len(setAside) != 1 {
+				t.Errorf("%s: want it left out: %+v", tt.name, got)
+			}
+			continue
+		}
+		if len(got) != 1 || got[0].Title != aheads.Title || got[0].Challenge == nil || !got[0].Challenge.Doubt || got[0].Challenge.Reason != tt.want {
+			t.Errorf("%s: got %+v", tt.name, got)
+		}
+	}
+}
+
+// TestNothingIsShownUnchallenged covers results that were saved without it.
+func TestNothingIsShownUnchallenged(t *testing.T) {
+	lead := finding.Finding{ID: "go-aheads", Area: "patterns", Sessions: 7, Counted: true}
+	got, _ := investigate.Combine([]finding.Finding{lead}, map[string]investigate.Result{"patterns": {}})
+	if got[0].Challenge == nil || !got[0].Challenge.Doubt {
+		t.Errorf("got %+v", got[0])
+	}
+	if got, _ = investigate.Combine([]finding.Finding{lead}, nil); got[0].Challenge != nil {
+		t.Error("without an investigation there is nothing to say")
 	}
 }
 
