@@ -1,16 +1,19 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/cot-intelligence/cli/internal/browse"
+	"github.com/cot-intelligence/cli/internal/harness"
 	"github.com/cot-intelligence/cli/internal/investigate"
 	"github.com/cot-intelligence/cli/internal/session"
 )
@@ -36,6 +39,7 @@ func TestSettingsAreKept(t *testing.T) {
 	m := newMachine(t)
 	m.addSession("new", m.project, now.AddDate(0, 0, -1), "git push --force", 10)
 	m.addSession("old", m.project, now.AddDate(0, 0, -60), "git push --force", 10)
+	m.install(&watcher{}, session.ClaudeCode)
 	set := func(c browse.Content, id, to string) {
 		t.Helper()
 		if _, err := c.Set(id, to); err != nil {
@@ -43,9 +47,6 @@ func TestSettingsAreKept(t *testing.T) {
 		}
 	}
 	m.visit(func(c browse.Content) {
-		if got := value(c, "opencode"); got != "(missing)" {
-			t.Errorf("a setting for OpenCode without OpenCode: %s", got)
-		}
 		set(c, "days", "90 days")
 		set(c, "model", "opus")
 		set(c, "budget", "$2")
@@ -83,113 +84,179 @@ func TestSettingsAreKept(t *testing.T) {
 func TestInvestigationSettings(t *testing.T) {
 	m := newMachine(t)
 	m.addSession("a", m.project, now.AddDate(0, 0, -1), "git push --force", 10)
-	started := 0
-	var used options
-	m.app.runner = func(_ string, o *options) investigate.Runner {
-		used = *o
-		return &watcher{}
-	}
+	agent := &watcher{}
+	used := m.install(agent, session.ClaudeCode)
 	m.visit(func(c browse.Content) {
-		for _, s := range [][2]string{{"investigator", "Claude Code"}, {"model", "haiku"}, {"budget", "$0.50"}} {
+		for _, s := range [][2]string{{"harness", session.ClaudeCode}, {"model", "haiku"}, {"budget", "$0.50"}} {
 			if _, err := c.Set(s[0], s[1]); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}, "--no-ai")
 	// Saying yes there means that cot does not ask again.
-	out := m.visit(func(browse.Content) { started++ })
-	if strings.Contains(out, "Yes or no?") || used.model != "haiku" || used.budget != 0.5 {
+	out := m.visit(func(browse.Content) {})
+	if strings.Contains(out, "Yes or no?") || used.Model != "haiku" || used.BudgetUSD != 0.5 {
 		t.Errorf("asked again, or used %+v:\n%s", used, out)
 	}
 
 	m.visit(func(c browse.Content) {
-		if _, err := c.Set("investigator", "off"); err != nil {
+		if _, err := c.Set("harness", "off"); err != nil {
 			t.Fatal(err)
 		}
 	}, "--no-ai")
-	used = options{}
+	agent.told = nil
 	m.visit(func(c browse.Content) {
-		if !strings.Contains(c.Note, "off") || value(c, "investigator") != "off" {
+		if !strings.Contains(c.Note, "off") || value(c, "harness") != "off" {
 			t.Errorf("note: %s", c.Note)
 		}
 	})
-	if used.model != "" {
+	if len(agent.told) > 0 {
 		t.Error("agents were started although that is off")
 	}
 	m.visit(func(browse.Content) {}, "--ai")
-	if used.model == "" {
+	if len(agent.told) == 0 {
 		t.Error("--ai does not count for one run")
 	}
 }
 
-func TestInvestigateUsingOpenCode(t *testing.T) {
+// TestAnyHarnessStudiesAllSessions: whichever one is chosen gets the sessions of
+// every coding agent, and the person is told so.
+func TestAnyHarnessStudiesAllSessions(t *testing.T) {
 	m := newMachine(t)
-	m.addSession("c", m.project, now.AddDate(0, 0, -2), "git push --force", 10)
-	m.app.installed = func(string) bool { return true }
-	var used options
+	m.addSession("c", m.project, now.AddDate(0, 0, -2), "git push --force claude-branch", 10)
+	m.addOpenCode("git reset --hard open-branch", now.AddDate(0, 0, -1), "o")
+	// A harness that cot does not know yet. It needs no change anywhere else.
+	other := m.app.machine.Harnesses[1]
+	other.ID, other.Name = "other", "Other"
+	other.Source, other.Skills = harness.OpenCode("", "", "").Source, nil
+	other.Models = func(context.Context) []string { return []string{"x/new"} }
+	other.Provider = func(string) string { return "Somebody" }
+	m.app.machine.Harnesses = append(m.app.machine.Harnesses, other)
 	agent := &watcher{}
-	m.app.runner = func(_ string, o *options) investigate.Runner {
-		used = *o
-		return agent
-	}
-	choices := func(c browse.Content) string {
-		return strings.Join(c.Settings()[0].Values, ", ")
-	}
-	m.visit(func(c browse.Content) {
-		if got := choices(c); got != "Claude Code, off" {
-			t.Errorf("OpenCode was never used, but the choices are %s", got)
-		}
-	}, "--no-ai")
+	used := m.install(agent, session.ClaudeCode, session.OpenCode, "Other")
 
-	m.addOpenCode("git reset --hard private-branch", now.AddDate(0, 0, -1), "o")
-	m.visit(func(c browse.Content) {
-		if got := choices(c); got != "Claude Code, OpenCode, off" {
-			t.Errorf("choices: %s", got)
+	for _, tt := range []struct{ name, model, provider string }{
+		{session.ClaudeCode, "sonnet", "Anthropic"}, {session.OpenCode, "acme/big", "acme"}, {"Other", "x/new", "Somebody"},
+	} {
+		m.visit(func(c browse.Content) {
+			s := c.Settings()[0]
+			if got := strings.Join(s.Values, ", "); got != "Claude Code, OpenCode, Other, off" {
+				t.Errorf("choices: %s", got)
+			}
+			// Who gets to see what is said before the choice.
+			wantContains(t, s.About, "studies your sessions", tt.provider+" ("+tt.model+")")
+			if _, err := c.Set("harness", tt.name); err != nil {
+				t.Fatal(err)
+			}
+		}, "--no-ai")
+		agent.told = nil
+		out := m.visit(func(browse.Content) {})
+		told := strings.Join(agent.told, "")
+		if used.Model != tt.model || strings.Contains(out, "Yes or no?") || !strings.Contains(told, "claude-branch") || !strings.Contains(told, "open-branch") {
+			t.Errorf("%s: used %+v, told\n%s\n%s", tt.name, used, told, out)
 		}
-		// Who gets to see the sessions is said before the choice.
-		wantContains(t, c.Settings()[0].About, "acme/big", "also those of Claude Code")
-		if _, err := c.Set("investigator", "OpenCode"); err != nil {
-			t.Fatal(err)
-		}
-		if value(c, "model") != "acme/big" || value(c, "opencode") != "(missing)" {
-			t.Errorf("model %s", value(c, "model"))
-		}
-	}, "--no-ai")
-	out := m.visit(func(browse.Content) {})
-	if used.investigator != session.OpenCode || used.model != "acme/big" || strings.Contains(out, "Yes or no?") {
-		t.Errorf("used %+v\n%s", used, out)
-	}
-	if told := strings.Join(agent.told, ""); !strings.Contains(told, "private-branch") || !strings.Contains(told, "git push --force") {
-		t.Error("it did not get to see all sessions")
-	}
-	if _, err := m.run("--ai", "--model", "sonnet"); err == nil || !strings.Contains(err.Error(), "provider/model") {
-		t.Errorf("a Claude model was accepted: %v", err)
 	}
 }
 
-func TestOnlyOpenCodeInstalled(t *testing.T) {
+func TestHarnessOfOneRun(t *testing.T) {
 	m := newMachine(t)
 	m.addOpenCode("git push --force", now.AddDate(0, 0, -1), "o")
-	m.app.installed = func(agent string) bool { return agent == session.OpenCode }
 	agent := &watcher{}
-	m.app.runner = func(string, *options) investigate.Runner { return agent }
+	used := m.install(agent, session.ClaudeCode, session.OpenCode)
+	m.mustRun("--ai", "--harness", "opencode")
+	if used.Model != "acme/big" || len(agent.told) == 0 {
+		t.Errorf("used %+v", used)
+	}
+	m.mustRun("--ai")
+	if used.Model != "sonnet" {
+		t.Errorf("the flag was kept: %+v", used)
+	}
+	if _, err := m.run("--ai", "--harness", "nope"); err == nil || !strings.Contains(err.Error(), "claude or opencode") {
+		t.Errorf("err = %v", err)
+	}
+	if _, err := m.run("--ai", "--harness", "opencode", "--model", "sonnet"); err == nil || !strings.Contains(err.Error(), "provider/model") {
+		t.Errorf("err = %v", err)
+	}
+}
 
-	// From a script nobody can agree to who gets to see the sessions.
-	wantContains(t, m.mustRun("--ai"), "to agree that OpenCode")
-	m.app.stdin = strings.NewReader("n\n")
-	wantContains(t, m.visit(func(browse.Content) {}), "May OpenCode read", "acme/big")
+// TestEachHarnessNeedsAYes: another harness is another AI provider.
+func TestEachHarnessNeedsAYes(t *testing.T) {
+	m := newMachine(t)
+	m.addSession("c", m.project, now.AddDate(0, 0, -2), "ls", 10)
+	m.addOpenCode("git push --force", now.AddDate(0, 0, -1), "o")
+	agent := &watcher{}
+	m.install(agent, session.ClaudeCode, session.OpenCode)
+	ask := func(answer string, args ...string) string {
+		m.app.stdin = strings.NewReader(answer)
+		agent.told = nil
+		return m.visit(func(browse.Content) {}, args...)
+	}
+	wantContains(t, ask("n\n"), "May Claude Code read", "from Claude Code and OpenCode", "Anthropic")
 	if len(agent.told) > 0 {
 		t.Fatal("an agent was started without a yes")
 	}
-	m.app.stdin = strings.NewReader("y\n")
-	m.visit(func(c browse.Content) {
-		if value(c, "investigator") != session.OpenCode || value(c, "model") != "acme/big" {
-			t.Error("the yes was not kept")
-		}
-	})
-	if len(agent.told) == 0 {
-		t.Error("no agent was started after a yes")
+	ask("y\n")
+	wantContains(t, ask("n\n", "--harness", "opencode"), "May OpenCode read", "the provider", "(acme/big)")
+	if len(agent.told) > 0 {
+		t.Error("the yes to one harness counted for another")
 	}
+	if out := ask(""); strings.Contains(out, "Yes or no?") || len(agent.told) == 0 {
+		t.Error("the yes was not kept")
+	}
+}
+
+// TestOneHeader: the question and the progress after it are one page.
+func TestOneHeader(t *testing.T) {
+	m := newMachine(t)
+	m.addSession("c", m.project, now.AddDate(0, 0, -2), "ls", 10)
+	m.install(&watcher{}, session.ClaudeCode)
+	m.app.interactive = true
+	m.app.browse = func(io.Reader, io.Writer, browse.Content) error { return nil }
+	run := func(answer string) string {
+		m.app.stdin = strings.NewReader(answer)
+		var both bytes.Buffer
+		if err := run(t.Context(), m.app, []string{"--since", "30d"}, &both, &both); err != nil {
+			t.Fatal(err)
+		}
+		return both.String()
+	}
+	for _, answer := range []string{"y\n", ""} { // the second time it does not ask
+		out := run(answer)
+		wantContains(t, out, "is taking a look")
+		if strings.Count(out, "cot.   ") != 1 || strings.Count(strings.Join(strings.Fields(out), " "), "of usage") != 1 {
+			t.Errorf("a header or a notice is there twice, or not at all:\n%s", out)
+		}
+	}
+}
+
+// TestFewAreasAreExplained: only what is due is studied, and cot says so.
+func TestFewAreasAreExplained(t *testing.T) {
+	m, _ := newInvestigated(t)
+	m.mustRun("--ai")
+	saved, err := m.app.memory.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(saved.Scope(m.project, defaultDays, "").Areas, "cost")
+	if err := m.app.memory.Save(saved); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if err := run(t.Context(), m.app, []string{"--ai"}, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	wantContains(t, stderr.String(), "1 of 8 areas, the others are up to date")
+}
+
+// TestAnOldYes was only for the sessions of one agent, so it is asked again.
+func TestAnOldYes(t *testing.T) {
+	m := newMachine(t)
+	m.addSession("c", m.project, now.AddDate(0, 0, -2), "ls", 10)
+	m.install(&watcher{}, session.ClaudeCode)
+	if err := os.WriteFile(m.app.memory.Path, []byte(`{"version":1,"agreed":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantContains(t, m.visit(func(browse.Content) {}), "May Claude Code read")
 }
 
 // smallPlan finds nothing, and is used up after some agents.
@@ -225,11 +292,10 @@ func (p *smallPlan) Run(_ context.Context, task investigate.Task) (investigate.R
 func TestSmallPlan(t *testing.T) {
 	m := newMachine(t)
 	m.addOpenCode("ls", now.AddDate(0, 0, -1), "o")
-	m.app.installed = func(string) bool { return true }
 	plan := &smallPlan{allows: 3}
-	m.app.runner = func(string, *options) investigate.Runner { return plan }
+	m.install(plan, session.OpenCode)
 	m.visit(func(c browse.Content) {
-		if _, err := c.Set("investigator", session.OpenCode); err != nil {
+		if _, err := c.Set("harness", session.OpenCode); err != nil {
 			t.Fatal(err)
 		}
 		if got := value(c, "run-budget"); got != "$10" {
@@ -263,107 +329,4 @@ func TestSmallPlan(t *testing.T) {
 		t.Errorf("%d agents for $1.50, with up to $1 each", plan.runs)
 	}
 	wantContains(t, note, "the limit for this run is reached", "found there earlier still counts")
-}
-
-func TestSuggestedModel(t *testing.T) {
-	for _, tt := range []struct {
-		used []string
-		want string
-	}{
-		{nil, ""},
-		{[]string{"acme/big", "opencode-go/glm-5.3"}, "acme/big"},
-		{[]string{"opencode-go/glm-5.4", "opencode-go/glm-5.3"}, "opencode-go/glm-5.3"},
-		{[]string{"opencode-go/glm-5.4"}, "opencode-go/glm-5.4"},
-	} {
-		if got := suggested(tt.used); got != tt.want {
-			t.Errorf("%q: got %q", tt.used, got)
-		}
-	}
-}
-
-// TestWarnsAboutSmallPlans: who starts OpenCode knows what it can use up.
-func TestWarnsAboutSmallPlans(t *testing.T) {
-	said := func(investigator string) string {
-		var b strings.Builder
-		o := &options{investigator: investigator, model: "acme/big", budget: defaultBudget, runBudget: defaultRunBudget}
-		if err := warn(&b, o, o.pace()); err != nil {
-			t.Fatal(err)
-		}
-		return strings.Join(strings.Fields(b.String()), " ")
-	}
-	wantContains(t, said(session.OpenCode), "acme/big", "stops at about $10", "small plan can run out")
-	if got := said(session.ClaudeCode); got != "" {
-		t.Errorf("Claude Code: %s", got)
-	}
-}
-
-func TestWhoseSessions(t *testing.T) {
-	m := newMachine(t)
-	m.addSession("c", m.project, now.AddDate(0, 0, -2), "git push --force claude-branch", 10)
-	m.visit(func(c browse.Content) {
-		if value(c, "sessions") != "(missing)" {
-			t.Error("there is nothing to choose without OpenCode")
-		}
-	}, "--no-ai")
-	m.addOpenCode("git reset --hard open-branch", now.AddDate(0, 0, -1), "o")
-	m.app.installed = func(string) bool { return true }
-	agent := &watcher{}
-	var started agentName
-	m.app.runner = func(_ string, o *options) investigate.Runner {
-		started = o.sessions
-		return agent
-	}
-
-	for _, tt := range []struct{ choose, extent, sees, not string }{
-		{"OpenCode", "1 OpenCode session,", "open-branch", "claude-branch"},
-		{"Claude Code", "1 Claude Code session,", "claude-branch", "open-branch"},
-		{"all", "2 sessions,", "open-branch", "nothing is left out"},
-	} {
-		m.visit(func(c browse.Content) {
-			for _, s := range [][2]string{{"investigator", "OpenCode"}, {"sessions", tt.choose}} {
-				if _, err := c.Set(s[0], s[1]); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}, "--no-ai", "--sessions", "all")
-		agent.told = nil
-		m.visit(func(c browse.Content) {
-			if !strings.HasPrefix(c.Extent, tt.extent) || value(c, "sessions") != tt.choose {
-				t.Errorf("%s: extent %s", tt.choose, c.Extent)
-			}
-		})
-		told := strings.Join(agent.told, "")
-		if !strings.Contains(told, tt.sees) || strings.Contains(told, tt.not) {
-			t.Errorf("%s: the agent was told\n%s", tt.choose, told)
-		}
-		if started.String() != map[string]string{"OpenCode": "opencode", "Claude Code": "claude", "all": "all"}[tt.choose] {
-			t.Errorf("%s: its tools serve %s", tt.choose, started.String())
-		}
-	}
-	if _, err := m.run("--sessions", "cursor"); err == nil {
-		t.Error("an unknown agent was accepted")
-	}
-}
-
-// TestOnlyOpenCodeSessionsNeedAYes: choosing them for study does not let Claude
-// Code read them.
-func TestOnlyOpenCodeSessionsNeedAYes(t *testing.T) {
-	m := newMachine(t)
-	m.addSession("c", m.project, now.AddDate(0, 0, -2), "ls", 10)
-	m.addOpenCode("git reset --hard open-branch", now.AddDate(0, 0, -1), "o")
-	agent := &watcher{}
-	m.app.runner = func(string, *options) investigate.Runner { return agent }
-	m.app.stdin = strings.NewReader("y\nn\n")
-	var note string
-	m.visit(func(c browse.Content) { note = c.Note }, "--sessions", "opencode")
-	if len(agent.told) > 0 {
-		t.Error("Claude Code was started")
-	}
-	wantContains(t, note, "may not read your OpenCode sessions")
-}
-
-func TestNoSessionsOfThatAgent(t *testing.T) {
-	m := newMachine(t)
-	m.addSession("c", m.project, now.AddDate(0, 0, -2), "ls", 10)
-	wantContains(t, m.mustRun("--no-ai", "--sessions", "opencode"), "No OpenCode sessions here yet", "--sessions all")
 }

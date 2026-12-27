@@ -1,7 +1,6 @@
 package change
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,42 +26,54 @@ const (
 
 var openConfigs = []string{"opencode.json", "opencode.jsonc"}
 
-// openCodePath returns the file that a fix changes for OpenCode, given the one
-// that it changes for Claude Code, if it does.
-func (s Setup) openCodePath(fix finding.Fix, claude string) string {
-	dir := s.OpenCodeDir
+// OpenCode is the setup of OpenCode.
+type OpenCode struct {
+	// ConfigDir is usually ~/.config/opencode, and ClaudeDir ~/.claude, some of
+	// which OpenCode reads too.
+	ConfigDir, ClaudeDir string
+	// Outdated reports whether it is version 1, which has other settings. It is
+	// only asked when that matters. Nil means that it is not.
+	Outdated func() (bool, error)
+}
+
+// Name implements Target.
+func (OpenCode) Name() string { return session.OpenCode }
+
+func (o OpenCode) place(fix finding.Fix, taken []string) (string, finding.Fix) {
+	fix = forOpenCode(fix)
+	dir, claude := o.ConfigDir, o.ClaudeDir
 	if fix.Dir != "" {
-		dir = filepath.Join(fix.Dir, ".opencode")
+		dir, claude = filepath.Join(fix.Dir, ".opencode"), filepath.Join(fix.Dir, ".claude")
 	}
 	switch fix.Kind {
 	case finding.Instruction:
-		return s.openCodeInstructions(fix.Dir, claude)
+		return o.instructions(fix.Dir, taken), fix
 	case finding.Command:
-		return filepath.Join(dir, "commands", fix.Name+".md")
+		return filepath.Join(dir, "commands", fix.Name+".md"), fix
 	case finding.Skill:
-		if claude != "" {
-			return claude // OpenCode reads the skills of Claude Code too
+		if shared := filepath.Join(claude, "skills", fix.Name, "SKILL.md"); slices.Contains(taken, shared) {
+			return shared, fix // OpenCode reads the skills of Claude Code too
 		}
-		return filepath.Join(dir, "skills", fix.Name, "SKILL.md")
+		return filepath.Join(dir, "skills", fix.Name, "SKILL.md"), fix
 	case finding.Setting, finding.Guard:
 		for _, name := range openConfigs {
 			if path := filepath.Join(dir, name); isFile(path) {
-				return path
+				return path, fix
 			}
 		}
-		return filepath.Join(dir, openConfigs[0])
+		return filepath.Join(dir, openConfigs[0]), fix
 	}
-	return ""
+	return "", fix
 }
 
-// openCodeInstructions returns the file that OpenCode reads. Without an
-// AGENTS.md that is CLAUDE.md, which a new AGENTS.md would put out of use.
-func (s Setup) openCodeInstructions(project, claude string) string {
-	own, shared := filepath.Join(s.OpenCodeDir, "AGENTS.md"), filepath.Join(s.ConfigDir, "CLAUDE.md")
+// instructions returns the file that OpenCode reads. Without an AGENTS.md that
+// is CLAUDE.md, which a new AGENTS.md would put out of use.
+func (o OpenCode) instructions(project string, taken []string) string {
+	own, shared := filepath.Join(o.ConfigDir, "AGENTS.md"), filepath.Join(o.ClaudeDir, "CLAUDE.md")
 	if project != "" {
 		own, shared = filepath.Join(project, "AGENTS.md"), filepath.Join(project, "CLAUDE.md")
 	}
-	if !isFile(own) && (isFile(shared) || claude == shared) {
+	if !isFile(own) && (isFile(shared) || slices.Contains(taken, shared)) {
 		return shared
 	}
 	return own
@@ -77,11 +88,11 @@ func forOpenCode(fix finding.Fix) finding.Fix {
 	return fix
 }
 
-// addOpenSettings adds rules or a limit to a config of OpenCode.
-func (s Setup) addOpenSettings(path, text string, fix finding.Fix) (Settings, string, error) {
+// add adds rules or a limit to a config of OpenCode.
+func (o OpenCode) add(path, text string, fix finding.Fix) (Settings, string, error) {
 	var added Settings
-	if s.OpenCodeOutdated != nil {
-		if old, err := s.OpenCodeOutdated(); err != nil {
+	if o.Outdated != nil {
+		if old, err := o.Outdated(); err != nil {
 			return added, "", fmt.Errorf("find the version of OpenCode: %w", err)
 		} else if old {
 			return added, "", errors.New("your OpenCode is version 1, which has no such settings. Update it first")
@@ -111,7 +122,7 @@ func (s Setup) addOpenSettings(path, text string, fix finding.Fix) (Settings, st
 		raw = append(raw, json.RawMessage(r.Raw))
 	}
 	rules := permission.Rules(text)
-	add := func(at int, r permission.Rule) error {
+	insert := func(at int, r permission.Rule) error {
 		data, err := encode(r)
 		if err != nil {
 			return err
@@ -125,11 +136,11 @@ func (s Setup) addOpenSettings(path, text string, fix finding.Fix) (Settings, st
 			continue
 		}
 		at, err := beforeDenied(rules, ask)
-		if err == nil && slices.ContainsFunc(s.deniedElsewhere(path, text, fix.Dir), ask.Overlaps) {
+		if err == nil && slices.ContainsFunc(o.deniedElsewhere(path, text, fix.Dir), ask.Overlaps) {
 			err = errLoosens
 		}
 		if err == nil {
-			err = add(at, ask)
+			err = insert(at, ask)
 		}
 		if err != nil {
 			return Settings{}, "", err
@@ -137,7 +148,7 @@ func (s Setup) addOpenSettings(path, text string, fix finding.Fix) (Settings, st
 	}
 	for _, deny := range openCodeRules(fix.Deny, permission.Deny) {
 		if !slices.Contains(rules, deny) {
-			if err := add(len(rules), deny); err != nil {
+			if err := insert(len(rules), deny); err != nil {
 				return Settings{}, "", err
 			}
 		}
@@ -178,9 +189,9 @@ func beforeDenied(rules []permission.Rule, ask permission.Rule) (int, error) {
 
 // deniedElsewhere returns what other config files block, and this one in the
 // form of OpenCode 1. All of that can come before the rules in this file.
-func (s Setup) deniedElsewhere(path, text, project string) []permission.Rule {
+func (o OpenCode) deniedElsewhere(path, text, project string) []permission.Rule {
 	rules := permission.OldRules(text)
-	dirs := []string{s.OpenCodeDir}
+	dirs := []string{o.ConfigDir}
 	if project != "" {
 		dirs = append(dirs, project, filepath.Join(project, ".opencode"))
 	}
@@ -226,13 +237,4 @@ func (e *editor) removeOpen(added Settings) {
 	} else {
 		e.set(openRules, left)
 	}
-}
-
-// agentsOf returns the agents that a fix is for. Those from before cot knew
-// more than one were all for Claude Code.
-func agentsOf(fix finding.Fix) []string {
-	if len(fix.Agents) == 0 || fix.Kind == finding.CleanUp {
-		return []string{session.ClaudeCode}
-	}
-	return slices.SortedFunc(slices.Values(fix.Agents), cmp.Compare)
 }

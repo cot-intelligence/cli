@@ -165,3 +165,33 @@ func (s *Screen) Option(name, value string, selected bool) {
 	room := s.width - 3 - lipgloss.Width(value)
 	s.line(0, label.Render(marker+pad(Cut(name, room), room))+choice.Render(value+" "))
 }
+
+// Dropdown adds a row with a name and what is chosen, which opens a list.
+func (s *Screen) Dropdown(name, value string, selected bool) {
+	marker, label, choice := "  ", s.text, s.command
+	if selected {
+		marker, label, choice = "› ", s.selection, s.selection
+	}
+	const nameWidth = 16
+	s.line(0, label.Render(marker+pad(Cut(name, nameWidth), nameWidth))+choice.Render(Cut(value, max(1, s.width-nameWidth-6))+" ▼ "))
+}
+
+// Pick adds one entry of an open list, with a remark at the end of the line.
+func (s *Screen) Pick(value, remark string, selected bool) {
+	marker, label, about := "    ", s.text, s.dim
+	if selected {
+		marker, label, about = "  › ", s.selection, s.selection
+	}
+	remark = Cut(remark, max(0, s.width/2))
+	room := max(1, s.width-lipgloss.Width(marker)-lipgloss.Width(remark)-3)
+	s.line(0, label.Render(marker+pad(Cut(value, room), room))+about.Render("  "+remark+" "))
+}
+
+// Button adds something that enter does.
+func (s *Screen) Button(does string, selected bool) {
+	if selected {
+		s.line(0, s.selection.Render("› ")+s.chips[Calm].Render(does))
+		return
+	}
+	s.line(0, "  "+s.text.Render(does))
+}

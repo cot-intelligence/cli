@@ -2,7 +2,6 @@ package analysis
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -36,27 +35,30 @@ type Unreadable struct {
 // Diagnose checks every installed agent, and the sessions of the last days.
 func (m Machine) Diagnose(ctx context.Context, days int) (*Diagnosis, error) {
 	d := &Diagnosis{Unreadable: []Unreadable{}, Commands: commandsNamed(buildinfo.Name, m.SearchPath)}
-	for _, source := range m.sources("") {
+	for _, h := range m.Harnesses {
+		source := h.Source
 		refs, err := source.Discover(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("find %s sessions: %w", source.Name(), err)
+			// The others still count. Loading them says what is wrong here.
+			d.Agents = append(d.Agents, AgentStatus{source.Name(), source.Root(), 0})
+			continue
 		}
 		d.Agents = append(d.Agents, AgentStatus{source.Name(), source.Root(), len(refs)})
 	}
-	skills, err := m.skills()
+	skills, err := m.skills(func(string) bool { return true })
 	if err != nil {
 		return nil, err
 	}
 	d.Skills = len(skills)
 
-	loaded, err := m.load(ctx, days, "")
+	material, err := m.Load(ctx, days)
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range loaded.Problems {
+	for _, p := range material.loaded.Problems {
 		d.Unreadable = append(d.Unreadable, Unreadable{p.Path, p.Err.Error()})
 	}
-	for _, s := range loaded.Sessions {
+	for _, s := range material.loaded.Sessions {
 		if s.Unreadable > 0 {
 			d.Unreadable = append(d.Unreadable, Unreadable{s.Path, text.Count(s.Unreadable, "line") + " could not be read"})
 		}

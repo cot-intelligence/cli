@@ -144,16 +144,7 @@ func leftOut(r *analysis.Report) string {
 
 func writeNoSessions(page *ui.Screen, r *analysis.Report) {
 	c := page.Plain()
-	if r.Agent != "" {
-		// Maybe the other agent has some. This is also the way out for whoever
-		// chose one agent in the settings.
-		c.Title("No " + r.Agent + " sessions here yet.")
-		c.Dim("Look at the sessions of every agent:")
-		c.Space()
-		c.Command("", program()+" --sessions all")
-		return
-	}
-	c.Title("No Claude Code or OpenCode sessions here yet.")
+	c.Title("No sessions of a coding agent here yet.")
 	if r.Project != "" {
 		c.Dim("Look at every project, or further back:")
 		c.Space()

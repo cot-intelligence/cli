@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -156,12 +157,26 @@ func (r Runner) config(system string) (string, error) {
 		own := jsonc.ToJSON(data)
 		for _, key := range []string{"provider", "providers", "disabled_providers", "enabled_providers"} {
 			if value := gjson.GetBytes(own, key); value.Exists() {
-				config[key] = json.RawMessage(value.Raw)
+				config[key] = json.RawMessage(r.absolute(value.Raw))
 			}
 		}
 	}
 	data, err := json.Marshal(config)
 	return string(data), err
+}
+
+var included = regexp.MustCompile(`\{file:([^}]+)\}`)
+
+// absolute has the files that a config includes, such as one with a key, found
+// from anywhere. They are relative to the config.
+func (r Runner) absolute(config string) string {
+	return included.ReplaceAllStringFunc(config, func(s string) string {
+		path := included.FindStringSubmatch(s)[1]
+		if filepath.IsAbs(path) || strings.HasPrefix(path, "/") || strings.HasPrefix(path, "~") {
+			return s
+		}
+		return "{file:" + filepath.ToSlash(filepath.Join(r.ConfigDir, path)) + "}"
+	})
 }
 
 func (r Runner) allowed() []string {

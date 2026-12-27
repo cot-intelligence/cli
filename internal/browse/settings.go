@@ -15,6 +15,8 @@ type Setting struct {
 	// Value is empty as long as nothing was chosen, and Values are the choices.
 	Value  string
 	Values []string
+	// Remarks say something about each of the values, if there is anything.
+	Remarks []string
 }
 
 // tabs are the names of the parts of the screen.

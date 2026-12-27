@@ -21,9 +21,7 @@ import (
 // addOpenCode saves sessions in which OpenCode ran one command.
 func (m *machine) addOpenCode(command string, at time.Time, ids ...string) {
 	m.t.Helper()
-	root := filepath.Dir(m.app.machine.ClaudeDir)
-	m.app.machine.OpenCodeDB, m.app.machine.OpenCodeDir = filepath.Join(root, "opencode.db"), filepath.Join(root, "opencode")
-	db, err := sql.Open("sqlite", m.app.machine.OpenCodeDB)
+	db, err := sql.Open("sqlite", m.openDB)
 	if err != nil {
 		m.t.Fatal(err)
 	}
@@ -63,12 +61,12 @@ func TestOpenCodeFindingIsFixedThere(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		config := filepath.Join(m.app.machine.OpenCodeDir, "opencode.json")
+		config := filepath.Join(m.openDir, "opencode.json")
 		data, err := os.ReadFile(config)
 		if err != nil || !strings.Contains(string(data), "git *push* --force") {
 			t.Errorf("got %s, %v", data, err)
 		}
-		if _, err := os.Stat(m.app.machine.ClaudeDir); err == nil {
+		if _, err := os.Stat(m.claudeDir); err == nil {
 			t.Error("the setup of Claude Code was changed for a habit in OpenCode")
 		}
 		if _, err := c.Undo(fixed); err != nil {
@@ -121,39 +119,13 @@ func (w *watcher) Run(_ context.Context, task investigate.Task) (investigate.Rep
 	return investigate.Reply{}, fmt.Errorf("not today")
 }
 
-// TestOpenCodeNeedsItsOwnYes: its sessions can be from another provider, so
-// Claude Code gets nothing of them before the person agreed to that.
-func TestOpenCodeNeedsItsOwnYes(t *testing.T) {
-	for _, tt := range []struct {
-		name, answers string
-		interactive   bool
-		args          []string
-		want          bool
-	}{
-		{"yes to both", "y\ny\n", true, nil, true},
-		{"no", "y\nn\n", true, nil, false},
-		{"no answer", "y\n", true, nil, false},
-		{"from a script", "", false, []string{"--ai"}, false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			m := newMachine(t)
-			m.addSession("c", m.project, now.AddDate(0, 0, -2), "git push --force", 10)
-			m.addOpenCode("git reset --hard private-branch", now.AddDate(0, 0, -1), "o")
-			agent := &watcher{}
-			left := false
-			m.app.runner = func(_ string, o *options) investigate.Runner {
-				left = o.sessions == session.ClaudeCode
-				return agent
-			}
-			m.app.interactive, m.app.stdin = tt.interactive, strings.NewReader(tt.answers)
-			m.app.browse = func(io.Reader, io.Writer, browse.Content) error { return nil }
-			out := m.mustRun(tt.args...)
-			if len(agent.told) == 0 {
-				t.Fatalf("no agent was started:\n%s", out)
-			}
-			if got := strings.Contains(strings.Join(agent.told, ""), "private-branch"); got != tt.want || left == tt.want {
-				t.Errorf("told about OpenCode: %t, left out: %t", got, left)
-			}
-		})
+// TestBrokenHarness: one whose sessions cannot be read does not stop the others.
+func TestBrokenHarness(t *testing.T) {
+	m := newMachine(t)
+	m.addSession("c", m.project, now.AddDate(0, 0, -2), "git push --force", 10)
+	if err := os.WriteFile(m.openDB, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
+		t.Fatal(err)
 	}
+	wantContains(t, m.mustRun("--no-ai"), "1 session,", "risky-command", "could not be read")
+	wantContains(t, m.mustRun("doctor"), "opencode.db", "find OpenCode sessions")
 }

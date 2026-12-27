@@ -117,7 +117,7 @@ const (
 // Fix is a change that is ready to be made.
 type Fix struct {
 	Kind FixKind `json:"kind"`
-	// Agents are those it is for. Without any, it is for Claude Code.
+	// Agents are those it is for. Read them with For.
 	Agents []string `json:"agents,omitempty"`
 	// About says in one sentence what is different afterwards.
 	About string `json:"about"`
@@ -177,9 +177,9 @@ func (f *Fix) Same(other *Fix) bool {
 	return f != nil && f == other || f.Covers(other) && other.Covers(f)
 }
 
-// For returns the fix for the agents that something was seen in. It does not
+// With returns the fix for the agents that something was seen in. It does not
 // change the original, which can be shared.
-func (f *Fix) For(agents []string) *Fix {
+func (f *Fix) With(agents []string) *Fix {
 	if f == nil {
 		return nil
 	}
@@ -202,11 +202,16 @@ func Agents(evidence []Evidence) []string {
 
 // Missing returns those of the agents that the fix is not for.
 func (f *Fix) Missing(agents []string) []string {
-	own := f.Agents
-	if len(own) == 0 {
-		own = []string{session.ClaudeCode}
+	return slices.DeleteFunc(slices.Clone(agents), func(a string) bool { return slices.Contains(f.For(), a) })
+}
+
+// For returns the agents that a fix is for. Those saved before cot knew more
+// than one were all for the first it knew, and so are skills to clean up.
+func (f *Fix) For() []string {
+	if len(f.Agents) == 0 || f.Kind == CleanUp {
+		return []string{session.ClaudeCode}
 	}
-	return slices.DeleteFunc(slices.Clone(agents), func(a string) bool { return slices.Contains(own, a) })
+	return f.Agents
 }
 
 // Covers reports whether a fix does everything that another would, so that the

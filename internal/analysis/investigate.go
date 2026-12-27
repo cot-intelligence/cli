@@ -230,7 +230,7 @@ func (s *Study) Complete(m *memory.Memory, known *memory.Scope) {
 			f.Fix = &fix
 		}
 		if missing := s.unfixed(m, f); f.Fix != nil && len(missing) > 0 {
-			f.Fix = f.Fix.For(missing)
+			f.Fix = f.Fix.With(missing)
 		}
 		if percent, ok := s.percent(f); ok {
 			f.Trend = known.Track(f.ID, s.now, percent)
@@ -268,11 +268,8 @@ func (s *Study) fixed(m *memory.Memory, now []finding.Finding) []finding.Finding
 	var fixed []finding.Finding
 	for _, done := range slices.Backward(m.FixedIn(s.Report.Project)) {
 		f := done.Finding
-		if finding.Find(fixed, f.ID) != nil {
+		if of := s.Report.Agent; finding.Find(fixed, f.ID) != nil || of != "" && !slices.Contains(f.Fix.For(), of) {
 			continue
-		}
-		if of := s.Report.Agent; of != "" && f.Fix != nil && len(f.Fix.Agents) > 0 && !slices.Contains(f.Fix.Agents, of) {
-			continue // fixed for an agent that is not looked at
 		}
 		if f.Fix != nil && f.Fix.Kind == finding.Setting {
 			// A saved rule may be from before cot knew that it does harm.

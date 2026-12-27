@@ -119,7 +119,7 @@ func asLead(f, lead finding.Finding) finding.Finding {
 	f.Counted = true
 	if f.Fix != nil && lead.Fix != nil {
 		// The agent gave only a few examples, perhaps all from one coding agent.
-		f.Fix = f.Fix.For(lead.Fix.Agents)
+		f.Fix = f.Fix.With(lead.Fix.Agents)
 	}
 	f.Fix = finding.Stronger(f.Fix, lead.Fix)
 	if f.Fix.Same(lead.Fix) {

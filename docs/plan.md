@@ -206,7 +206,7 @@ The flags that did it: `--tools "" --strict-mcp-config --mcp-config <cot> --allo
 
 ### Running it
 
-**Decided 2026-12-25:** use the coding agent the person already has, for example `claude -p`. `cot` never asks for an API key. Since 2026-12-27 it can be OpenCode too, chosen in the settings.
+**Decided 2026-12-25:** use the coding agent the person already has, for example `claude -p`. `cot` never asks for an API key. **Decided 2026-12-28:** all sessions are studied together by default, and the person chooses on a start page the harness that does it. Nothing is specific to one: each is an adapter in `internal/harness`. `cot` reads the sessions where they are and keeps no copy.
 
 - Claude Code comes first. Codex follows once its command-line options are checked. Cursor is analysed, but whether it can run the AI step is unknown.
 - With several agents installed, use the one with the most sessions in scope. `--with <agent>` overrides it.
@@ -377,7 +377,7 @@ internal/change/      makes a fix in the setup, and undoes it
 2. **Recommend. Built.** The engine, its areas and memory, plus the starter list of tools and skills. Done when most findings make their owner say "yes, I do that", and the suggested tool fits.
 3. **Change.** Apply and undo, including security guardrails and tailored skills. Done when a change can be applied and reversed exactly, and a tailored skill gets used in later sessions without being asked for.
 4. **Follow up.** `cot progress`. Done when it shows a real behavior moving over a few weeks of use.
-5. **More agents.** OpenCode is built: sessions, local checks and fixes. The AI step still runs with Claude Code. Codex and Cursor are next. The first public release no longer waits for this.
+5. **More agents.** OpenCode is built: sessions, local checks, fixes and the investigation. Codex and Cursor are next. The first public release no longer waits for this.
 6. **Shared list.** Move the starter list to a public repo that both products read, and grow it.
 
 Speed target: the local results in under 2 seconds with 1 GB of sessions on disk. Milestone 1 takes about 1.3 seconds; looking back a full year takes about 2.4.

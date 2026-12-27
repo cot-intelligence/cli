@@ -10,15 +10,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cot-intelligence/cli/internal/analysis"
 	"github.com/cot-intelligence/cli/internal/browse"
+	"github.com/cot-intelligence/cli/internal/harness"
 	"github.com/cot-intelligence/cli/internal/investigate"
 	"github.com/cot-intelligence/cli/internal/memory"
-	"github.com/cot-intelligence/cli/internal/session"
 )
 
 var now = time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC)
@@ -29,6 +30,8 @@ type machine struct {
 	app *app
 	// project is a git project, and other is a directory outside it.
 	project, other string
+	// These are where the harnesses keep their setup, and OpenCode its sessions.
+	claudeDir, openDir, openDB string
 }
 
 func newMachine(t *testing.T) *machine {
@@ -38,20 +41,49 @@ func newMachine(t *testing.T) *machine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := &machine{t: t, project: filepath.Join(root, "shop"), other: filepath.Join(root, "other")}
+	m := &machine{
+		t: t, project: filepath.Join(root, "shop"), other: filepath.Join(root, "other"),
+		claudeDir: filepath.Join(root, "claude"), openDir: filepath.Join(root, "opencode"), openDB: filepath.Join(root, "opencode.db"),
+	}
 	for _, dir := range []string{filepath.Join(m.project, ".git"), filepath.Join(m.project, "src"), m.other} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	m.app = &app{
-		machine:   analysis.Machine{ClaudeDir: filepath.Join(root, "claude"), WorkDir: m.project, Now: now},
-		memory:    memory.Store{Path: filepath.Join(root, "memory.json")},
-		stdin:     strings.NewReader(""),
-		runner:    func(string, *options) investigate.Runner { return nil },
-		installed: func(agent string) bool { return agent == session.ClaudeCode },
+		machine: analysis.Machine{WorkDir: m.project, Now: now, Harnesses: []harness.Harness{harness.ClaudeCode(m.claudeDir, ""), harness.OpenCode(m.openDir, m.openDB, m.claudeDir)}},
+		memory:  memory.Store{Path: filepath.Join(root, "memory.json")},
+		stdin:   strings.NewReader(""),
+		// The person takes what is chosen already.
+		ask: func(io.Reader, io.Writer, browse.Start) (bool, error) { return true, nil },
+	}
+	for i := range m.app.machine.Harnesses {
+		m.app.machine.Harnesses[i].Program = "no-such-program" // never a real one
 	}
 	return m
+}
+
+// install lets harnesses investigate, with an agent of the test. It returns
+// what the last one that started was told to use.
+func (m *machine) install(agent investigate.Runner, names ...string) *harness.Job {
+	m.t.Helper()
+	used := &harness.Job{}
+	for i := range m.app.machine.Harnesses {
+		h := &m.app.machine.Harnesses[i]
+		if !slices.Contains(names, h.Name) {
+			continue
+		}
+		h.Program = os.Args[0] // any program that is there
+		start := h.Runner
+		h.Runner = func(program string, job harness.Job) (investigate.Runner, error) {
+			*used = job
+			if _, err := start(program, job); err != nil {
+				return nil, err
+			}
+			return agent, nil
+		}
+	}
+	return used
 }
 
 // addSession saves a session in which the agent ran one command.
@@ -72,7 +104,7 @@ func (m *machine) addSession(id, dir string, at time.Time, command string, outpu
 		}
 		b.Write(append(line, '\n'))
 	}
-	path := filepath.Join(m.app.machine.ClaudeDir, "projects", "p", id+".jsonl")
+	path := filepath.Join(m.claudeDir, "projects", "p", id+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		m.t.Fatal(err)
 	}
@@ -151,7 +183,7 @@ func TestReport(t *testing.T) {
 func TestLinkedSessions(t *testing.T) {
 	m := newMachine(t)
 	m.addSession("a", m.project, now, "cat .env", 10)
-	target, link := filepath.Join(m.other, "sessions"), filepath.Join(m.app.machine.ClaudeDir, "projects")
+	target, link := filepath.Join(m.other, "sessions"), filepath.Join(m.claudeDir, "projects")
 	if err := os.Rename(link, target); err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +237,7 @@ func TestShow(t *testing.T) {
 func TestDoctor(t *testing.T) {
 	m := newMachine(t)
 	m.addSession("a", m.project, now, "ls", 10)
-	broken := filepath.Join(m.app.machine.ClaudeDir, "projects", "p", "a.jsonl")
+	broken := filepath.Join(m.claudeDir, "projects", "p", "a.jsonl")
 	data, err := os.ReadFile(broken)
 	if err != nil {
 		t.Fatal(err)
@@ -213,7 +245,7 @@ func TestDoctor(t *testing.T) {
 	if err := os.WriteFile(broken, append([]byte(`{"type":"user" oops`+"\n"), data...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wantContains(t, m.mustRun("doctor"), "Claude Code   1 session file in", "PROBLEM", "1 line could not be read")
+	wantContains(t, m.mustRun("doctor"), "Claude Code   1 session in", "PROBLEM", "1 line could not be read")
 	wantContains(t, m.mustRun(), "Left out: 0 files and 1 line")
 }
 

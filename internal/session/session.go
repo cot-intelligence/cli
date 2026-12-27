@@ -15,6 +15,10 @@ const (
 	OpenCode   = "OpenCode"
 )
 
+// RunsHooks reports whether an agent can run a command of cot at certain
+// moments. One that cannot gets an instruction instead.
+func RunsHooks(agent string) bool { return agent == ClaudeCode }
+
 // Investigator is the name under which cot itself runs OpenCode. Its sessions
 // are not the person's, so they are never read.
 const Investigator = "cot-investigator"

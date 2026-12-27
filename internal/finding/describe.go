@@ -37,21 +37,26 @@ func (f Fix) Lines() []string {
 	for _, rule := range f.Ask {
 		lines = append(lines, "ask first  "+rule)
 	}
-	openCode := slices.Contains(f.Agents, session.OpenCode)
 	if g := guard.Find(f.Name); f.Kind == Guard && g != nil {
-		if !openCode || len(f.Agents) > 1 || g.Instruction == "" {
+		told := slices.DeleteFunc(slices.Clone(f.For()), session.RunsHooks)
+		if len(told) < len(f.For()) || g.Instruction == "" {
 			lines = append(lines, g.When+"  "+g.Does)
 		}
-		if openCode && g.Instruction != "" {
-			lines = append(lines, "OpenCode is told  "+g.Instruction)
+		for _, agent := range told {
+			if g.Instruction != "" {
+				lines = append(lines, agent+" is told  "+g.Instruction)
+			}
 		}
 	}
-	if f.Kind == Setting && openCode {
-		n := 0
+	for _, agent := range f.For() {
+		n, translated := 0, false
 		for _, rule := range slices.Concat(f.Deny, f.Ask) {
-			n += len(permission.ForOpenCode(rule, ""))
+			own, ok := permission.For(agent, rule, "")
+			n, translated = n+len(own), translated || ok
 		}
-		lines = append(lines, "for OpenCode, written as "+text.Count(n, "rule")+" of its own")
+		if translated {
+			lines = append(lines, "for "+agent+", written as "+text.Count(n, "rule")+" of its own")
+		}
 	}
 	if len(f.Hide) > 0 {
 		lines = append(lines, strings.Join(f.Hide, ", "))

@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/cot-intelligence/cli/internal/analysis"
-	"github.com/cot-intelligence/cli/internal/session"
 	"github.com/cot-intelligence/cli/internal/text"
 	"github.com/cot-intelligence/cli/internal/ui"
 )
@@ -37,11 +36,7 @@ func writeDiagnosis(w io.Writer, d *analysis.Diagnosis) error {
 
 	var rows [][2]string
 	for _, a := range d.Agents {
-		unit := "session file"
-		if a.Name == session.OpenCode {
-			unit = "session" // they are all in one file
-		}
-		rows = append(rows, [2]string{a.Name, text.Count(a.Files, unit) + " in " + a.Root})
+		rows = append(rows, [2]string{a.Name, text.Count(a.Files, "session") + " in " + a.Root})
 	}
 	rows = append(rows, [2]string{"Skills", fmt.Sprintf("%d installed", d.Skills)})
 	if len(d.Unreadable) == 0 {

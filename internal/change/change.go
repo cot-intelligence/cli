@@ -17,24 +17,25 @@ import (
 	"strings"
 
 	"github.com/cot-intelligence/cli/internal/finding"
-	"github.com/cot-intelligence/cli/internal/session"
 )
 
 // ErrChanged means that a file no longer holds what cot wrote.
 var ErrChanged = errors.New("it was edited since, so cot leaves it alone")
 
-// Setup is the setup that is changed.
-type Setup struct {
-	// ConfigDir is that of Claude Code, usually ~/.claude.
-	ConfigDir string
-	// OpenCodeDir is usually ~/.config/opencode.
-	OpenCodeDir string
-	// OpenCodeOutdated reports whether it is version 1, which has other settings.
-	// It is only asked when that matters. Nil means that it is not.
-	OpenCodeOutdated func() (bool, error)
-	// Program is the full path of cot, which a guard needs.
-	Program string
+// Target is the setup of one coding agent.
+type Target interface {
+	// Name is that of the agent.
+	Name() string
+	// place returns the file that a fix changes, or "" if there is none, and the
+	// fix in the form that belongs there. Taken are the files that the same fix
+	// changes for other agents, since some are shared.
+	place(fix finding.Fix, taken []string) (string, finding.Fix)
+	// add puts a fix into the text of a settings file.
+	add(path, text string, fix finding.Fix) (Settings, string, error)
 }
+
+// Setup holds what can be changed, for every agent.
+type Setup []Target
 
 // Receipt says what was done, so that it can be undone.
 type Receipt struct {
@@ -58,68 +59,26 @@ func (s Setup) Paths(fix finding.Fix) []string {
 	return paths
 }
 
-// target is a file to change, and the fix in the form that belongs there.
-type target struct {
-	agent, path string
-	fix         finding.Fix
+// edit is a file to change, and the fix in the form that belongs there.
+type edit struct {
+	Target
+	path string
+	fix  finding.Fix
 }
 
-func (s Setup) targets(fix finding.Fix) []target {
-	var targets []target
-	claude := ""
-	for _, name := range agentsOf(fix) {
-		t := target{agent: name, fix: fix}
-		if name == session.OpenCode {
-			t.fix = forOpenCode(fix)
-			t.path = s.openCodePath(t.fix, claude)
-		} else {
-			t.path = s.claudePath(fix)
-			claude = t.path
+func (s Setup) targets(fix finding.Fix) []edit {
+	var edits []edit
+	var taken []string
+	for _, t := range s {
+		if !slices.Contains(fix.For(), t.Name()) {
+			continue
 		}
-		if t.path != "" && !slices.ContainsFunc(targets, func(o target) bool { return o.path == t.path }) {
-			targets = append(targets, t)
+		path, own := t.place(fix, taken)
+		if path != "" && !slices.Contains(taken, path) {
+			edits, taken = append(edits, edit{t, path, own}), append(taken, path)
 		}
 	}
-	return targets
-}
-
-func (s Setup) claudePath(fix finding.Fix) string {
-	dir, settings := s.ConfigDir, "settings.json"
-	if fix.Dir != "" {
-		// Settings and commands are the person's own way of working, so they do
-		// not go into the settings that a team shares.
-		dir, settings = filepath.Join(fix.Dir, ".claude"), "settings.local.json"
-	}
-	switch fix.Kind {
-	case finding.Instruction:
-		if fix.Dir != "" {
-			return projectInstructions(fix.Dir)
-		}
-		return filepath.Join(dir, "CLAUDE.md")
-	case finding.Command:
-		return filepath.Join(dir, "commands", fix.Name+".md")
-	case finding.Skill:
-		return filepath.Join(dir, "skills", fix.Name, "SKILL.md")
-	case finding.Setting, finding.CleanUp, finding.Guard:
-		return filepath.Join(dir, settings)
-	}
-	return ""
-}
-
-// projectInstructions finds the file where a project keeps its instructions.
-// Many keep them in AGENTS.md, and only point to it from CLAUDE.md.
-func projectInstructions(dir string) string {
-	own, shared := filepath.Join(dir, "CLAUDE.md"), filepath.Join(dir, "AGENTS.md")
-	data, err := os.ReadFile(own)
-	if err != nil || !isFile(shared) {
-		return own
-	}
-	for line := range strings.SplitSeq(string(data), "\n") {
-		if strings.TrimSpace(line) == "@AGENTS.md" {
-			return shared
-		}
-	}
-	return own
+	return edits
 }
 
 // Apply makes a fix, for every agent that it is for or for none. The ID of the
@@ -131,7 +90,7 @@ func (s Setup) Apply(id string, fix finding.Fix) (Receipt, error) {
 	var made []Receipt
 	var set error
 	for _, t := range s.targets(fix) {
-		r, err := s.apply(id, t)
+		r, err := t.apply(id)
 		switch {
 		case errors.Is(err, errSet):
 			set = err // the other agent may still need it
@@ -152,7 +111,7 @@ func (s Setup) Apply(id string, fix finding.Fix) (Receipt, error) {
 	return r, nil
 }
 
-func (s Setup) apply(id string, t target) (Receipt, error) {
+func (t edit) apply(id string) (Receipt, error) {
 	fix, r := t.fix, Receipt{Path: t.path}
 	old, err := os.ReadFile(r.Path)
 	switch {
@@ -166,11 +125,7 @@ func (s Setup) apply(id string, t target) (Receipt, error) {
 	switch fix.Kind {
 	case finding.Setting, finding.CleanUp, finding.Guard:
 		var added Settings
-		if t.agent == session.OpenCode {
-			added, text, err = s.addOpenSettings(r.Path, string(old), fix)
-		} else {
-			added, text, err = addSettings(string(old), fix, s.Program)
-		}
+		added, text, err = t.add(r.Path, string(old), fix)
 		if err != nil {
 			return Receipt{}, fmt.Errorf("%s: %w", r.Path, err)
 		}

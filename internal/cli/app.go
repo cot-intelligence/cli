@@ -14,12 +14,7 @@ import (
 
 	"github.com/cot-intelligence/cli/internal/analysis"
 	"github.com/cot-intelligence/cli/internal/browse"
-	"github.com/cot-intelligence/cli/internal/investigate"
-	"github.com/cot-intelligence/cli/internal/investigate/claude"
-	"github.com/cot-intelligence/cli/internal/investigate/opencode"
 	"github.com/cot-intelligence/cli/internal/memory"
-	"github.com/cot-intelligence/cli/internal/session"
-	"github.com/cot-intelligence/cli/internal/toolserver"
 	"github.com/cot-intelligence/cli/internal/ui"
 )
 
@@ -30,11 +25,8 @@ type app struct {
 	stdin   io.Reader
 	// interactive is set when a person is there to answer a question.
 	interactive bool
-	// runner returns an agent for investigating a project, or "" for all of
-	// them. It returns nil if there is no agent to use.
-	runner func(project string, opts *options) investigate.Runner
-	// installed reports whether a coding agent is there to investigate.
-	installed func(agent string) bool
+	// ask lets the person choose what to study.
+	ask func(io.Reader, io.Writer, browse.Start) (bool, error)
 	// browse lets the person go through the findings.
 	browse func(io.Reader, io.Writer, browse.Content) error
 	// openURL shows a page in the person's browser.
@@ -56,19 +48,15 @@ func newApp(stdin io.Reader, stdout io.Writer) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	openCodeDir := machine.OpenCodeDir
 	return &app{
 		machine:     machine,
 		memory:      memory.Store{Path: filepath.Join(config, "cot-cli", "memory.json")},
 		stdin:       stdin,
 		interactive: isTerminal(stdin) && isTerminal(stdout),
-		runner: func(project string, opts *options) investigate.Runner {
-			return newRunner(openCodeDir, project, opts)
-		},
-		installed:  func(agent string) bool { return programOf(agent) != "" },
-		browse:     browse.Run,
-		openURL:    openURL,
-		appCommand: filepath.Join(home, ".cot", "bin", "cot"),
+		ask:         browse.Ask,
+		browse:      browse.Run,
+		openURL:     openURL,
+		appCommand:  filepath.Join(home, ".cot", "bin", "cot"),
 	}, nil
 }
 
@@ -91,45 +79,17 @@ func isTerminal(v any) bool {
 	return ok && term.IsTerminal(file.Fd())
 }
 
-// programOf returns the path of a coding agent, or "" if it is not installed.
-func programOf(agent string) string {
-	program, err := exec.LookPath(map[string]string{session.ClaudeCode: "claude", session.OpenCode: "opencode"}[agent])
-	if err != nil {
-		return ""
-	}
-	return program
-}
-
-func newRunner(openCodeDir, project string, opts *options) investigate.Runner {
-	program := programOf(opts.investigator)
-	if program == "" {
-		return nil
-	}
-	self, err := os.Executable()
-	if err != nil {
-		return nil
-	}
-	command := []string{self, "tools", "--since", opts.since.String()}
-	if project == "" {
-		command = append(command, "--global")
-	} else {
-		command = append(command, "--project", project)
-	}
-	command = append(command, "--sessions", opts.sessions.String())
-	if opts.investigator == session.OpenCode {
-		return opencode.Runner{
-			Program: program, Model: opts.model, BudgetUSD: opts.budget, ConfigDir: openCodeDir,
-			Server: toolserver.Name, Command: command, Tools: toolserver.Tools(),
-		}
-	}
-	return claude.Runner{
-		Program: program, Model: opts.model, BudgetUSD: opts.budget,
-		Server: toolserver.Name, Command: command, Tools: toolserver.Tools(),
-	}
-}
-
-// open reads the material and, since that can take a few seconds, says so.
+// open reads the material, and studies what is in the scope.
 func (a *app) open(ctx context.Context, stderr io.Writer, opts *options) (*analysis.Study, error) {
+	material, err := a.load(ctx, stderr, opts)
+	if err != nil {
+		return nil, err
+	}
+	return material.Study(opts.scope())
+}
+
+// load reads the material and, since that can take a few seconds, says so.
+func (a *app) load(ctx context.Context, stderr io.Writer, opts *options) (*analysis.Material, error) {
 	status := ui.NewStatus(stderr)
 	defer status.Clear()
 	status.Say("Finding your sessions", 0, 0)
@@ -141,7 +101,7 @@ func (a *app) open(ctx context.Context, stderr io.Writer, opts *options) (*analy
 			status.Say("Looking for what keeps happening", 0, 0)
 		}
 	}
-	return machine.Open(ctx, opts.scope())
+	return machine.Load(ctx, int(opts.since))
 }
 
 // known opens the material and adds what earlier investigations found.

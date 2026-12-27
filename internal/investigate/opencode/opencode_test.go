@@ -41,7 +41,7 @@ exit ` + exit + "\n"
 		t.Fatal(err)
 	}
 	own := `{ // mine
-  "provider": {"acme": {"name": "Acme"}}, "plugin": ["bad-plugin"], "mcp": {"bad-server": {}}, "instructions": ["bad.md"]}`
+  "provider": {"acme": {"name": "Acme", "key": "{file:./key.txt}", "other": "{file:~/k}"}}, "plugin": ["bad-plugin"], "mcp": {"bad-server": {}}, "instructions": ["bad.md"]}`
 	if err := os.WriteFile(filepath.Join(config, "opencode.json"), []byte(own), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestRunner(t *testing.T) {
 	for _, want := range []string{
 		"--standalone", "--archived", "--agent cot-investigator", "--model acme/big", "the prompt", `"system":"the system"`, `"required":["ok"]`,
 		`[{"action":"*","effect":"deny","resource":"*"},{"action":"cot_read","effect":"allow","resource":"*"},{"action":"cot_search","effect":"allow","resource":"*"}]`,
-		`"provider":{"acme":{"name":"Acme"}}`, "dir=\n", "CALL session delete ses_1",
+		`"key":"{file:` + filepath.ToSlash(r.ConfigDir) + `/key.txt}","other":"{file:~/k}"`, "dir=\n", "CALL session delete ses_1",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("opencode was called without %q:\n%s", want, got)

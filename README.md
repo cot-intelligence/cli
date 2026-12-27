@@ -100,7 +100,7 @@ It looks at the last 30 days. These are patterns, not proof: press `w` to see wh
 ## How it works
 
 1. **Local checks** count what can be counted, in seconds.
-2. **Your own Claude Code or OpenCode investigates**, if you agree. Eight agents each study one area.
+2. **One of your coding agents investigates**, if you agree. You choose which, and it studies the sessions of all of them. Eight agents each study one area.
 3. **Every finding is challenged.** Another agent, which did not write it, tries to prove it wrong: is it true, does it keep happening, did you ask for it, does it do harm, and does the fix end it? What does not hold up is left out. If only the fix is off, it is corrected, and challenged again.
 4. **It takes two runs.** Agents judge differently each time, so a finding appears once it held up in two runs in a row, and goes only after two in a row speak against it. The first time, both happen at once. After that, the second look at something new comes the next time you start `cot`, and is much quicker. What `cot` counted itself needs one, and a danger shows at once, marked "Not certain".
 5. **`cot` checks their work.** Quotes must really exist, a permission rule must catch something that happened, and a fix must be safe to make. A session and its forks count as one conversation.
@@ -121,20 +121,25 @@ Guards come with `cot`. Agents can suggest one by name, but never write or chang
 
 The first three are hooks in Claude Code's settings that run `cot` for a moment. They send nothing, and do nothing once `cot` is removed. They catch common cases, not every trick, so they do not replace care.
 
-### With OpenCode
+### Any harness, all sessions
+
+`cot` alone first asks three things: which project, whose sessions, and who analyzes them. Your usual choices are filled in, so Enter is enough. To change one, go to it and press Enter for a list. Type to search it. By default it studies the sessions of every coding agent together. Which one does the analysis is a separate choice, and you can change its model in the settings. Today that is Claude Code or OpenCode.
+
+Whichever you choose gets `cot`'s read-only tools and none of your plugins, servers and instructions. The answers are only as good as the model, and small ones may fail. If your plan runs out, the next start goes on with the rest. OpenCode studies one area at a time, since a whole investigation can use up a small plan, such as five hours of OpenCode Go.
+
+### Fixes in OpenCode
 
 A fix goes where the habit was seen: into the setup of Claude Code, of OpenCode, or of both. One `u` takes all of it back. What is different for OpenCode:
 
 - **Permission rules** are written in OpenCode's own form, and need OpenCode 2. The last rule that matches wins there, so `cot` never adds one that would loosen what you block.
 - **Hooks of guards** do not exist there. OpenCode gets the same as an instruction, which it can ignore. `short-output` is a real limit in both.
 - **A config with comments** is left alone. Hiding unused skills works for Claude Code only.
-- **The investigation** can run with it: choose OpenCode under "Investigate using" in the settings. It gets `cot`'s read-only tools and none of your plugins, servers and instructions. The answers are only as good as the model, and small ones may fail. It studies one area at a time and keeps each one that is done. If your plan runs out, the next start goes on with the rest. A whole investigation can use up a small plan, such as five hours of OpenCode Go. If Claude Code investigates, `cot` asks separately before it reads OpenCode sessions.
 
 ## Privacy
 
 - **No account, no background process, no telemetry.** It runs when you run it.
 - **Local checks send nothing.** Use `--no-ai` to keep everything on your machine.
-- **When your coding agent investigates,** the parts it reads go to an AI provider you already use, and count against your plan or API bill. With Claude Code that is Anthropic, and `cot` asks once more before it includes OpenCode sessions. With OpenCode it is the provider of the model you choose, for the sessions of both. `cot` asks before the first time. OpenCode saves its investigation as a session, which `cot` deletes again.
+- **When a coding agent investigates,** it can read all your sessions, whichever agent they are from. The parts it reads go to its AI provider, and count against your plan or API bill. With Claude Code that is Anthropic, with OpenCode the provider of the model you choose. `cot` says who it is, before you start, and asks once for each harness. OpenCode saves its investigation as a session, which `cot` deletes again.
 - **The agents can only read,** through `cot`'s own tools. They get no shell, files or network.
 - **Values that look like secrets are hidden,** but it cannot recognize every secret. Check output before you share it.
 
@@ -150,9 +155,9 @@ A fix goes where the habit was seen: into the setup of Claude Code, of OpenCode,
 | `tab` | Settings, and back |
 | `q` | Quit |
 
-The settings hold what counts for every run: which agent investigates (Claude Code, OpenCode or none), whose sessions to study (Claude Code, OpenCode or all), what the agent may read, how far back to look, the model, and the limits for each agent and for a whole run. You can also bring back findings you hid. A flag overrules a setting for one run.
+The settings hold what counts for every run: the analysis harness (or none), its model, how far back to look, and the limits for each agent and for a whole run. You can also bring back findings you hid. A flag overrules a setting for one run.
 
-Inside a git project, `cot` looks at that project. Anywhere else it looks at everything.
+Inside a git project, `cot` suggests that project. Anywhere else it suggests everything. With any option it does not ask, and starts right away.
 
 <details>
 <summary><b>Options</b></summary>
@@ -163,12 +168,13 @@ Inside a git project, `cot` looks at that project. Anywhere else it looks at eve
 | `--project <dir>` | Look at the project in that directory |
 | `--since 7d` | How far back to look, in days or weeks. The default is `30d`, or what you set |
 | `--sessions opencode` | Whose sessions to look at: `claude`, `opencode` or `all`. Each has results of its own |
+| `--harness opencode` | Which coding agent investigates in this run: `claude` or `opencode` |
 | `--no-ai` | Do not start agents. Saved results are still shown |
-| `--ai` | Let agents investigate without asking, also from a script. What reaches OpenCode, or comes from it, still needs your yes once |
+| `--ai` | Let the harness investigate all sessions without asking, also from a script |
 | `--fresh` | Investigate everything again, not only after 20 new messages |
 | `--budget 1` | Spending limit for each agent, in dollars at API prices |
 | `--run-budget 5` | Spending limit for the whole run, in dollars at API prices. The default is 10 |
-| `--model sonnet` | Model that investigates. For OpenCode written as `provider/model` |
+| `--model sonnet` | Model that it uses, written as the harness does. For OpenCode that is `provider/model` |
 | `--json` | Print JSON |
 
 </details>

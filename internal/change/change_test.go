@@ -104,8 +104,8 @@ func TestApplyAndUndo(t *testing.T) {
 		{"skills", "settings.json", settings, hide, []string{`"a.b": "user-invocable-only"`, `"plugin:c"`}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			s := change.Setup{ConfigDir: t.TempDir(), Program: "/my apps/cot-cli"}
-			path := filepath.Join(s.ConfigDir, filepath.FromSlash(tt.file))
+			s := change.Setup{change.ClaudeCode{ConfigDir: t.TempDir(), Program: "/my apps/cot-cli"}}
+			path := filepath.Join(claudeDir(s), filepath.FromSlash(tt.file))
 			if tt.before != "" {
 				put(t, path, tt.before)
 			}
@@ -143,8 +143,8 @@ func TestApplyAndUndo(t *testing.T) {
 }
 
 func TestUndoKeepsLaterEdits(t *testing.T) {
-	s := change.Setup{ConfigDir: t.TempDir()}
-	claude, config := filepath.Join(s.ConfigDir, "CLAUDE.md"), filepath.Join(s.ConfigDir, "settings.json")
+	s := change.Setup{change.ClaudeCode{ConfigDir: t.TempDir()}}
+	claude, config := filepath.Join(claudeDir(s), "CLAUDE.md"), filepath.Join(claudeDir(s), "settings.json")
 	put(t, claude, "One.\n")
 	put(t, config, settings)
 	text, err := s.Apply("x", instruction)
@@ -178,12 +178,12 @@ func TestUndoKeepsLaterEdits(t *testing.T) {
 }
 
 func TestLeavesAlone(t *testing.T) {
-	s := change.Setup{ConfigDir: t.TempDir()}
+	s := change.Setup{change.ClaudeCode{ConfigDir: t.TempDir()}}
 	for file, text := range map[string]string{
 		"settings.json":       "{ // my notes\n}",
 		"commands/send-it.md": "Mine.",
 	} {
-		path := filepath.Join(s.ConfigDir, filepath.FromSlash(file))
+		path := filepath.Join(claudeDir(s), filepath.FromSlash(file))
 		put(t, path, text)
 		fix := command
 		if file == "settings.json" {
@@ -199,10 +199,10 @@ func TestLeavesAlone(t *testing.T) {
 }
 
 func TestLinksAndPermissionsAreKept(t *testing.T) {
-	s := change.Setup{ConfigDir: t.TempDir()}
+	s := change.Setup{change.ClaudeCode{ConfigDir: t.TempDir()}}
 	target := filepath.Join(t.TempDir(), "dotfiles.md")
 	put(t, target, "Mine.\n")
-	link := filepath.Join(s.ConfigDir, "CLAUDE.md")
+	link := filepath.Join(claudeDir(s), "CLAUDE.md")
 	if err := os.Symlink(target, link); err != nil {
 		t.Skip(err)
 	}
@@ -223,7 +223,7 @@ func TestLinksAndPermissionsAreKept(t *testing.T) {
 
 func TestProjectFiles(t *testing.T) {
 	dir := t.TempDir()
-	s := change.Setup{ConfigDir: t.TempDir()}
+	s := change.Setup{change.ClaudeCode{ConfigDir: t.TempDir()}}
 	path := func(f finding.Fix) string {
 		f.Dir = dir
 		rel, err := filepath.Rel(dir, s.Paths(f)[0])
@@ -265,7 +265,7 @@ func TestUntrustedFixesAreRefused(t *testing.T) {
 		if err := change.Check(fix); err == nil {
 			t.Errorf("accepted %+v", fix)
 		}
-		s := change.Setup{ConfigDir: t.TempDir()}
+		s := change.Setup{change.ClaudeCode{ConfigDir: t.TempDir()}}
 		if _, err := s.Apply("x", fix); err == nil {
 			t.Errorf("applied %+v", fix)
 		}
@@ -329,7 +329,7 @@ func TestAgentsCannotReachTheShell(t *testing.T) {
 	if change.Check(fix) == nil {
 		t.Error("Check must refuse an alias")
 	}
-	if _, err := (change.Setup{ConfigDir: t.TempDir()}).Apply("x", fix); err == nil {
+	if _, err := (change.Setup{change.ClaudeCode{ConfigDir: t.TempDir()}}).Apply("x", fix); err == nil {
 		t.Error("Apply must refuse an alias")
 	}
 }
@@ -345,8 +345,8 @@ func TestGuardsLeaveAlone(t *testing.T) {
 		"a limit as a variable":   {`{"env":{"BASH_MAX_OUTPUT_LENGTH":"50000"}}`, limit},
 		"not JSON":                {"{ // notes\n}", hook},
 	} {
-		s := change.Setup{ConfigDir: t.TempDir(), Program: "/bin/cot-cli"}
-		path := filepath.Join(s.ConfigDir, "settings.json")
+		s := change.Setup{change.ClaudeCode{ConfigDir: t.TempDir(), Program: "/bin/cot-cli"}}
+		path := filepath.Join(claudeDir(s), "settings.json")
 		put(t, path, tt.before)
 		if _, err := s.Apply("x", tt.fix); err == nil || get(t, path) != tt.before {
 			t.Errorf("%s: err = %v, file = %s", name, err, get(t, path))
@@ -355,8 +355,8 @@ func TestGuardsLeaveAlone(t *testing.T) {
 }
 
 func TestUndoingAGuardKeepsLaterEdits(t *testing.T) {
-	s := change.Setup{ConfigDir: t.TempDir(), Program: "/bin/cot-cli"}
-	path := filepath.Join(s.ConfigDir, "settings.json")
+	s := change.Setup{change.ClaudeCode{ConfigDir: t.TempDir(), Program: "/bin/cot-cli"}}
+	path := filepath.Join(claudeDir(s), "settings.json")
 	r, err := s.Apply("x", hook)
 	if err != nil {
 		t.Fatal(err)
@@ -376,7 +376,7 @@ func TestUndoingAGuardKeepsLaterEdits(t *testing.T) {
 
 func TestAHookNeedsAProgram(t *testing.T) {
 	for _, program := range []string{"", "cot-cli", "/it's/cot-cli"} {
-		if _, err := (change.Setup{ConfigDir: t.TempDir(), Program: program}).Apply("x", hook); err == nil {
+		if _, err := (change.Setup{change.ClaudeCode{ConfigDir: t.TempDir(), Program: program}}).Apply("x", hook); err == nil {
 			t.Errorf("accepted the program %q", program)
 		}
 	}

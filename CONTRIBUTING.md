@@ -32,6 +32,7 @@ internal/toolserver/  offers the library to an agent as read-only tools
 internal/memory/      what cot remembers between runs
 internal/finding/     what cot reports
 internal/catalog/     community tools it may suggest
+internal/harness/     the coding agents that cot works with, one adapter each
 internal/agent/       loads sessions; one package per agent
 internal/session/     what a session looks like, whichever agent it came from
 internal/setup/       instructions, settings, skills and plugins
@@ -43,7 +44,7 @@ internal/text/        writes counts and large numbers
 internal/buildinfo/   version, set at link time
 ```
 
-To look for something new, add a question or an area in `internal/area`. To count something new, write a `detector` in its own file in `internal/behavior`, add it to `detectors` and to an area, and test both what it should catch and what it should leave alone. To add an agent, implement `agent.Source`, and teach `internal/change` where its fixes go.
+To look for something new, add a question or an area in `internal/area`. To count something new, write a `detector` in its own file in `internal/behavior`, add it to `detectors` and to an area, and test both what it should catch and what it should leave alone. To add a coding agent, write an adapter in `internal/harness`: how to read its sessions (`agent.Source`), where its fixes go (`change.Target`), and how to start it with only `cot`'s tools (`investigate.Runner`).
 
 ## Releasing
 

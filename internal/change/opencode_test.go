@@ -11,15 +11,22 @@ import (
 )
 
 func both(fix finding.Fix) finding.Fix {
-	return *fix.For([]string{session.ClaudeCode, session.OpenCode})
+	return *fix.With([]string{session.ClaudeCode, session.OpenCode})
 }
 
-func open(fix finding.Fix) finding.Fix { return *fix.For([]string{session.OpenCode}) }
+func open(fix finding.Fix) finding.Fix { return *fix.With([]string{session.OpenCode}) }
+
+func claudeDir(s change.Setup) string { return s[0].(change.ClaudeCode).ConfigDir }
+
+func openDir(s change.Setup) string { return s[1].(change.OpenCode).ConfigDir }
 
 func newSetup(t *testing.T) change.Setup {
 	t.Helper()
 	dir := t.TempDir()
-	return change.Setup{ConfigDir: filepath.Join(dir, "claude"), OpenCodeDir: filepath.Join(dir, "opencode"), Program: "/bin/cot"}
+	return change.Setup{
+		change.ClaudeCode{ConfigDir: filepath.Join(dir, "claude"), Program: "/bin/cot"},
+		change.OpenCode{ConfigDir: filepath.Join(dir, "opencode"), ClaudeDir: filepath.Join(dir, "claude")},
+	}
 }
 
 var (
@@ -60,7 +67,7 @@ func TestOpenCodeFixAndUndo(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newSetup(t)
-			path := filepath.Join(s.OpenCodeDir, tt.file)
+			path := filepath.Join(openDir(s), tt.file)
 			before := "(none)"
 			if tt.old != "" {
 				put(t, path, tt.old)
@@ -73,7 +80,7 @@ func TestOpenCodeFixAndUndo(t *testing.T) {
 			if got := get(t, path); !strings.Contains(got, tt.want) || !strings.Contains(got, strings.TrimSpace(strings.Split(tt.old, "\n")[0])) {
 				t.Errorf("got %s", got)
 			}
-			if got := get(t, filepath.Join(s.ConfigDir, "settings.json")); got != "(none)" {
+			if got := get(t, filepath.Join(claudeDir(s), "settings.json")); got != "(none)" {
 				t.Errorf("the setup of Claude Code changed too: %s", got)
 			}
 			if _, err := s.Apply("x", open(tt.fix)); err == nil {
@@ -91,7 +98,7 @@ func TestOpenCodeFixAndUndo(t *testing.T) {
 
 func TestBothAgents(t *testing.T) {
 	s := newSetup(t)
-	claude, opencode := filepath.Join(s.ConfigDir, "settings.json"), filepath.Join(s.OpenCodeDir, "opencode.json")
+	claude, opencode := filepath.Join(claudeDir(s), "settings.json"), filepath.Join(openDir(s), "opencode.json")
 	r, err := s.Apply("x", both(askPush))
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +138,7 @@ func TestNeverLoosens(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newSetup(t)
-			path := filepath.Join(s.OpenCodeDir, "opencode.json")
+			path := filepath.Join(openDir(s), "opencode.json")
 			put(t, path, tt.config)
 			if tt.other != "" {
 				put(t, path+"c", tt.other)
@@ -182,7 +189,9 @@ func TestInstructionFile(t *testing.T) {
 
 func TestOutdatedOpenCode(t *testing.T) {
 	s := newSetup(t)
-	s.OpenCodeOutdated = func() (bool, error) { return true, nil }
+	old := s[1].(change.OpenCode)
+	old.Outdated = func() (bool, error) { return true, nil }
+	s[1] = old
 	if _, err := s.Apply("x", open(askPush)); err == nil || !strings.Contains(err.Error(), "version 1") {
 		t.Errorf("got %v", err)
 	}

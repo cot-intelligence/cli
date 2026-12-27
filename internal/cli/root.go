@@ -68,10 +68,10 @@ func newRootCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   buildinfo.Name,
 		Short: "See how you and your coding agent work, and what to change",
-		Long: `cot reads the sessions that Claude Code and OpenCode saved on this machine and shows
+		Long: `cot reads the sessions that your coding agents saved on this machine and shows
 what is worth changing, in how you work and how the agent works.
 
-Local checks come first. Then your own Claude Code or OpenCode investigates, if you agree.
+Local checks come first. Then one of your coding agents investigates, if you agree.
 Inside a git project cot looks at that project, and anywhere else at everything.
 It never changes a session.`,
 		Example: `cot --global

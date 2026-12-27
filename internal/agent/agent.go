@@ -53,11 +53,19 @@ func Load(ctx context.Context, sources []Source, since time.Time, reading func(d
 		source Source
 		ref    Ref
 	}
-	var jobs []job
+	var (
+		jobs   []job
+		broken []Problem
+	)
 	for _, source := range sources {
 		refs, err := source.Discover(ctx)
 		if err != nil {
-			return Loaded{}, fmt.Errorf("find %s sessions: %w", source.Name(), err)
+			if ctx.Err() != nil {
+				return Loaded{}, ctx.Err()
+			}
+			// One agent that cannot be read must not hide the others.
+			broken = append(broken, Problem{source.Root(), fmt.Errorf("find %s sessions: %w", source.Name(), err)})
+			continue
 		}
 		for _, ref := range refs {
 			// A file last written before the window cannot hold anything in it.
@@ -68,7 +76,7 @@ func Load(ctx context.Context, sources []Source, since time.Time, reading func(d
 	}
 
 	var (
-		loaded Loaded
+		loaded = Loaded{Problems: broken}
 		mu     sync.Mutex
 		wg     sync.WaitGroup
 		queue  = make(chan job)

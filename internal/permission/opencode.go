@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+
+	"github.com/cot-intelligence/cli/internal/session"
 )
 
 // Rule is a permission rule of OpenCode 2. The last one that matches wins.
@@ -23,6 +25,15 @@ const (
 // showsFile are the commands that agents use to look at a file. OpenCode does
 // not hold them against the rules for reading, as Claude Code does.
 var showsFile = []string{"cat", "head", "tail"}
+
+// For writes a rule the way an agent needs it, and reports whether that is
+// another way than cot's own, which is that of Claude Code.
+func For(agent, rule, effect string) ([]Rule, bool) {
+	if agent != session.OpenCode {
+		return nil, false
+	}
+	return ForOpenCode(rule, effect), true
+}
 
 // ForOpenCode writes a rule of Claude Code the way OpenCode 2 needs it. It
 // returns nothing for a kind of rule that has no counterpart. All of this was

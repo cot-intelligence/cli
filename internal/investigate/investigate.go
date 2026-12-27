@@ -201,11 +201,11 @@ func areaPrompt(a area.Area, in Input) string {
 }
 
 var fixHelp = map[finding.FixKind]string{
-	finding.Instruction: `kind "instruction": text is added to CLAUDE.md, or to AGENTS.md for OpenCode. At most 80 words, addressed to the agent. The last resort: the agent reads it in every session and can still ignore it. Only for judgment that matters in all kinds of work.`,
+	finding.Instruction: `kind "instruction": text is added to the instructions of the agent, such as CLAUDE.md or AGENTS.md. At most 80 words, addressed to the agent. The last resort: the agent reads it in every session and can still ignore it. Only for judgment that matters in all kinds of work.`,
 	finding.Guard:       `kind "guard": a protection that comes with cot and that the agent cannot ignore. The name is exactly one of these: ` + guards() + `.`,
 	finding.Command:     `kind "command": name is what the person types after the slash, and text is the prompt it sends. The first word of the name should be easy to remember.`,
 	finding.Skill:       `kind "skill": name, and text with the steps. For something the agent should start by itself, or preferences for one kind of work, such as design or writing. It only loads for that work. Otherwise use a command.`,
-	finding.Setting:     `kind "setting": permission rules in the form of Claude Code, which cot also writes for OpenCode, in deny (never) or ask (only after a yes), such as "Bash(git push*--force*)" or "Read(**/.env)". * matches anything. A rule for Bash sees one command at a time, without pipes. Rules for Read also cover cat and grep, so never write Bash rules for reading. Keep rules narrow, so that normal work goes on, such as reading .env.example.`,
+	finding.Setting:     `kind "setting": permission rules in the form of Claude Code, which cot translates for other agents, in deny (never) or ask (only after a yes), such as "Bash(git push*--force*)" or "Read(**/.env)". * matches anything. A rule for Bash sees one command at a time, without pipes. Rules for Read also cover cat and grep, so never write Bash rules for reading. Keep rules narrow, so that normal work goes on, such as reading .env.example.`,
 	finding.Tool:        `kind "tool": name from the reviewed list.`,
 }
 

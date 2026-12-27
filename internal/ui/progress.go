@@ -16,6 +16,9 @@ import (
 // It is redrawn every second with the time that has passed, so that it never
 // looks stuck. Its methods may be called at the same time.
 type Progress struct {
+	// Continued leaves out the logo, since what is above already has it.
+	Continued bool
+
 	mu    sync.Mutex
 	s     *Screen
 	steps []step
@@ -50,7 +53,14 @@ func (p *Progress) Start(title, about string, steps []string, last string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.s.Space()
-	p.s.Header(title, about)
+	if p.Continued {
+		c := p.s.Plain()
+		c.Title(title)
+		c.Dim(about)
+		p.s.Space()
+	} else {
+		p.s.Header(title, about)
+	}
 	p.write()
 	p.started, p.stop = time.Now(), make(chan struct{})
 	p.draw()

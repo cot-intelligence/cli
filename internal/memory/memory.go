@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"time"
@@ -21,12 +22,10 @@ const version = 1
 // Memory is everything cot remembers.
 type Memory struct {
 	Version int `json:"version"`
-	// Agreed is set once the person has agreed that Claude Code may read
-	// excerpts of their sessions.
-	Agreed bool `json:"agreed"`
-	// OpenCode says whether that agent may also read sessions of OpenCode, which
-	// can be from another AI provider. It is nil until the person was asked.
-	OpenCode *bool    `json:"opencode,omitempty"`
+	// Agreed lists the harnesses that the person lets read their sessions. All
+	// sessions, whichever coding agent they are from. (An older yes, saved as
+	// "agreed", was for less, so it does not count.)
+	Agreed   []string `json:"agreed_harnesses,omitempty"`
 	Settings Settings `json:"settings,omitzero"`
 	// ToldAboutApp is set once the person knows that the full app's commands
 	// work from here.
@@ -42,21 +41,27 @@ type Memory struct {
 type Settings struct {
 	// NoAI keeps cot from starting agents.
 	NoAI bool `json:"no_ai,omitempty"`
-	// Investigator is the coding agent that investigates. Choosing OpenCode is
-	// also a yes to what it reads. Empty is Claude Code, which needs Agreed.
-	Investigator string `json:"investigator,omitempty"`
-	// OpenCodeModel is what OpenCode investigates with, as provider/model. It is
-	// saved with the choice, since it decides who gets to see the sessions.
-	OpenCodeModel string `json:"opencode_model,omitempty"`
-	// Sessions is the coding agent whose sessions are studied, or "" for all.
-	Sessions string `json:"sessions,omitempty"`
+	// Harness is the coding agent that investigates.
+	Harness string `json:"harness,omitempty"`
+	// Models is what each harness investigates with. It is saved along with the
+	// yes, since it decides who gets to see the sessions.
+	Models map[string]string `json:"models,omitempty"`
 	// Days is how far back to look.
 	Days int `json:"days,omitempty"`
-	// Model is what Claude Code investigates with. BudgetUSD is the limit for
-	// each agent, and RunBudgetUSD for all of them in a run.
-	Model        string  `json:"model,omitempty"`
+	// BudgetUSD is the limit for each agent, and RunBudgetUSD for all of them in
+	// a run.
 	BudgetUSD    float64 `json:"budget_usd,omitempty"`
 	RunBudgetUSD float64 `json:"run_budget_usd,omitempty"`
+}
+
+// Use sets the model of a harness, without a change to copies of the settings.
+func (s *Settings) Use(harness, model string) {
+	models := maps.Clone(s.Models)
+	if models == nil {
+		models = map[string]string{}
+	}
+	models[harness] = model
+	s.Models = models
 }
 
 // Fixed is a finding that cot fixed. Its Fixed field says when.
@@ -111,8 +116,8 @@ type Point struct {
 }
 
 // Scope returns what is known about a project directory, or "" for all of
-// them, over a number of days. An agent limits it to its sessions, and "" is all
-// of them. It starts empty.
+// them, over a number of days. An
+// agent limits it to its sessions, and "" is all of them. It starts empty.
 func (m *Memory) Scope(project string, days int, agent string) *Scope {
 	key := fmt.Sprintf("%s:%d", project, days)
 	if agent != "" {

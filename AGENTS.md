@@ -15,6 +15,7 @@ Guidance for AI coding agents working in `github.com/cot-intelligence/cli`. See 
 - An investigation can use up someone's plan. Every agent runs through `investigate.Meter`, which counts and stops, and a runner returns `ErrPlanLimit` when a plan is used up. OpenCode runs one area at a time, so that what is finished is kept. Try changes with a fake model, never with a real plan unless the person asked for that run.
 - Tests never start a real agent. Use a fake `investigate.Runner`.
 - A false alarm costs more than a miss. Every detector needs tests for look-alikes it must ignore, and a check against real sessions before it ships.
+- `internal/harness` lists the coding agents. Their sessions are studied together unless the person picks one, and any of them can investigate. To support another one, add an adapter there. What only one of them has or does stays in its adapter, or in what that uses: its reader in `internal/agent`, its runner in `internal/investigate`, its `change.Target`, its rules in `internal/permission`. Never add a setting, flag or question for just one.
 - Only `internal/agent` knows an agent's file format. Everything else works on `internal/session`.
 - Tests must not read the machine's own sessions. Pass an `analysis.Machine`, as `internal/cli` tests do.
 - `internal/ui` is the only place that knows about colors and widths. No emoji, gradients, side bars or animation, and nothing that only color tells apart.
@@ -26,9 +27,11 @@ Guidance for AI coding agents working in `github.com/cot-intelligence/cli`. See 
 - A fix is written by an agent that read untrusted text. `change.Check` decides what is allowed; never bypass it. Test a new kind of permission rule with Claude Code itself: "Bash(git push*--force*)" misses "git -C dir push --force".
 - Try changes on a copy of a setup, with HOME pointing to it, never on the real one.
 - A guard (`internal/guard`) is code that we ship. An agent picks one by name and never writes, configures or describes it. A guard only asks or informs, never allows; says nothing when it does not understand its input; and is tried with Claude Code itself before it ships.
-- A fix goes to the agents in `Fix.Agents`, which come from where the evidence was seen. Without any, it is for Claude Code.
+- A fix goes to the agents in `Fix.For()`, which come from where the evidence was seen.
 - In OpenCode the last permission rule that matches wins, so a new "ask" can loosen a "deny". `internal/change/opencode.go` finds the right place or refuses; keep the tests that prove it. Try rules with OpenCode itself.
-- OpenCode's database is opened read-only. Its sessions can be from another provider, so an investigating agent gets none of them before the person agreed to that (`mayReadOpenCode`).
+- OpenCode's database is opened read-only.
+- A yes counts for one harness, and for the sessions of every coding agent. Always say who gets to see them before the person answers or chooses. Without a yes or `--ai`, no agent starts.
+- `cot` without options asks on one page what to study and who does it (`internal/cli/start.go`). Start there is a yes, so nobody is chosen for a person who never agreed, and the page refuses to start while its text is cut off. Whoever types an option is not asked.
 - A setting lives in `memory.Settings`, is listed in `internal/cli/settings.go`, and counts from the next run. A flag overrules it. The screen always shows all of what the selected one means, because "on" can let an agent read private sessions.
 - Prefer a fix that Claude Code enforces. An instruction in `CLAUDE.md` is the last resort: it is read in every session, and can be ignored.
 - Agents describe, code counts. A number that an agent wrote is never shown.

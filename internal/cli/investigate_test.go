@@ -16,6 +16,7 @@ import (
 
 	"github.com/cot-intelligence/cli/internal/browse"
 	"github.com/cot-intelligence/cli/internal/investigate"
+	"github.com/cot-intelligence/cli/internal/session"
 )
 
 // fakeAgent finds one habit in the area of the person's patterns.
@@ -75,7 +76,7 @@ func newInvestigated(t *testing.T) (*machine, *fakeAgent) {
 		sourceOf[id], _, _ = strings.Cut(names[i], "#")
 	}
 	agent := &fakeAgent{}
-	m.app.runner = func(string, *options) investigate.Runner { return agent }
+	m.install(agent, session.ClaudeCode)
 	return m, agent
 }
 
@@ -184,7 +185,7 @@ func TestAgentsNeedConsent(t *testing.T) {
 // TestFixAndUndo goes all the way from the screen to the person's files.
 func TestFixAndUndo(t *testing.T) {
 	m, _ := newInvestigated(t)
-	path := filepath.Join(m.app.machine.ClaudeDir, "CLAUDE.md")
+	path := filepath.Join(m.claudeDir, "CLAUDE.md")
 	if err := os.WriteFile(path, []byte("Be brief.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
