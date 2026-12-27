@@ -19,7 +19,7 @@ import (
 // that are due, then the report.
 func (a *app) analyze(cmd *cobra.Command, opts *options) error {
 	ctx, out := cmd.Context(), cmd.OutOrStdout()
-	study, err := a.machine.Open(ctx, opts.scope())
+	study, err := a.open(ctx, cmd.ErrOrStderr(), opts)
 	if err != nil {
 		return err
 	}
@@ -39,15 +39,22 @@ func (a *app) analyze(cmd *cobra.Command, opts *options) error {
 		for i, one := range due {
 			names[i] = one.Name
 		}
-		progress.Start("Your Claude Code is taking a look", fmt.Sprintf("%s. This takes a minute or two.", text.Count(study.Report.Sessions, "session")),
+		progress.Start("Your Claude Code is taking a look", fmt.Sprintf("%s, a few minutes. You can leave this open.", text.Count(study.Report.Sessions, "session")),
 			names, "Choosing what matters most")
-		err := study.Investigate(ctx, a.runner(study.Report.Project, opts), m, known, due, func(done area.Area, r investigate.Result, err error) {
+		doing := func(one area.Area, what string) { progress.Doing(one.Name, what) }
+		done := func(done area.Area, r investigate.Result, err error) {
 			if err != nil {
 				progress.Finish(done.Name, "failed: "+err.Error(), true)
 			} else {
-				progress.Finish(done.Name, text.Count(len(r.Findings), "finding"), false)
+				found := text.Count(len(r.Findings), "finding")
+				if n := len(r.Rejected); n > 0 {
+					found += fmt.Sprintf(", %d left out", n)
+				}
+				progress.Finish(done.Name, found, false)
 			}
-		})
+		}
+		err := study.Investigate(ctx, a.runner(study.Report.Project, opts), m, known, due, analysis.Watch{Doing: doing, Done: done})
+		progress.Stop()
 		// What was learned before an interruption is kept.
 		if saveErr := a.memory.Save(m); err == nil {
 			err = saveErr
@@ -100,7 +107,7 @@ func (a *app) askToAgree(cmd *cobra.Command, opts *options, areas int) (bool, er
 	page.Header("Get more out of your coding agent", "cot finds what to improve, and fixes it for you")
 	c := page.Plain()
 	c.Title("May Claude Code read your past sessions to find what to improve?")
-	c.Dim(fmt.Sprintf("It uses your own Claude account and plan, and stops at about $%.0f of usage. It can only read, and secrets are hidden as far as cot can recognize them. You are asked only once.", opts.budget*float64(areas+1)))
+	c.Dim(fmt.Sprintf("It uses your own Claude account and plan, and stops at about $%.0f of usage. It can only read, and secrets are hidden as far as cot can recognize them. You are asked only once.", opts.budget*float64(2*areas+1)))
 	if err := page.Flush(); err != nil {
 		return false, err
 	}

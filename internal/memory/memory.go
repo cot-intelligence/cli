@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/cot-intelligence/cli/internal/change"
@@ -65,7 +66,7 @@ type Scope struct {
 }
 
 // findingFormat changes when saved findings can no longer be used.
-const findingFormat = 2
+const findingFormat = 3 // since findings are challenged
 
 // Usable reports whether an investigation took place and can still be used.
 func (i Investigation) Usable() bool { return i.Format == findingFormat }
@@ -117,6 +118,7 @@ func (s *Scope) Replace(area string, at time.Time, result investigate.Result) {
 	for _, old := range before {
 		switch {
 		case finding.Find(result.Findings, old.ID) != nil:
+		case slices.ContainsFunc(result.Rejected, func(x investigate.Rejection) bool { return x.ID == old.ID }):
 		case old.Security:
 			result.Findings = append(result.Findings, old)
 		case old.Measure != nil:

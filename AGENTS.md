@@ -8,6 +8,8 @@ Guidance for AI coding agents working in `github.com/cot-intelligence/cli`. See 
 - Session files are read-only and private. Never commit a real one: write small invented ones for tests.
 - Anything that may quote a session goes through `internal/redact` in the package that produces it, so that callers get text that is safe to show. `behavior.Analyze`, `library` and `investigate` do this.
 - Agents judge, code verifies. Whatever an agent returns is untrusted: check it in `internal/investigate` before it is shown or saved. An agent can never remove a local security finding.
+- Nothing is shown before it was challenged. `investigate.Area` ends with that step, so do not add a way around it. In doubt a finding goes, except for a danger: that stays with the doubt, unless a quote that exists speaks against it.
+- What code can tell, an agent does not have to: give it as a fact in `challenge.go`. Count conversations (`Session.Conversation`), not sessions, or a fork makes a habit out of one occasion.
 - The investigating agent gets `cot`'s read-only tools and nothing else. Never add a tool that writes, runs or fetches.
 - Tests never start a real agent. Use a fake `investigate.Runner`.
 - A false alarm costs more than a miss. Every detector needs tests for look-alikes it must ignore, and a check against real sessions before it ships.
@@ -15,6 +17,7 @@ Guidance for AI coding agents working in `github.com/cot-intelligence/cli`. See 
 - Tests must not read the machine's own sessions. Pass an `analysis.Machine`, as `internal/cli` tests do.
 - `internal/ui` is the only place that knows about colors and widths. No emoji, gradients, side bars or animation, and nothing that only color tells apart.
 - The logo is drawn in `internal/ui/logo.go`. Every page starts with it, through `Screen.Header` or `Screen.Masthead`, in the same place. Use only characters that every terminal font has, and look at a change in a wide, an 80 by 24 and a light terminal, with full color and with 256 colors.
+- Never be silent for more than a second: say what is happening with `ui.Status` or `ui.Progress`. Both show facts, such as a count or a clock, and never a spinner.
 - Keep it simple to use: `cot` alone must be enough. Never make someone type a command or remember a name to go on. A command that is printed for scripts repeats the scope flags. The full app has a `cot` too: never add a subcommand that it has (`cot` without arguments prints them there), and hand those over (`internal/cli/handover.go`).
 - One look and one key: a finding is only worth showing with a fix that `cot` can make itself. Only `internal/change` writes to a person's setup. It only adds, only makes settings stricter, and undo restores the file byte for byte; keep the tests that prove it.
 - `change.AddLine` writes to the file of a shell. Only cot's own code may call it, with a line that it made itself (`internal/cli/command.go`). `change.Check` refuses the kind `alias`, so that no agent can get there.

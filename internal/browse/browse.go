@@ -429,7 +429,7 @@ func state(f finding.Finding) ui.State {
 	switch {
 	case !f.Fixed.IsZero():
 		return ui.Done
-	case f.Security:
+	case f.Security && (f.Challenge == nil || !f.Challenge.Doubt):
 		return ui.Urgent
 	}
 	return ui.Open
@@ -438,6 +438,9 @@ func state(f finding.Finding) ui.State {
 // describe names only some of a long list of skills, unless all is set.
 func (m model) describe(c ui.Section, f finding.Finding, all bool) {
 	c.Text(strings.TrimSpace(f.Impact + " " + f.Seen()))
+	if f.Challenge != nil && f.Challenge.Doubt {
+		c.Text("Not certain: " + f.Challenge.Reason)
+	}
 	c.Space()
 	switch {
 	case !f.Fixed.IsZero():
@@ -485,6 +488,11 @@ func (m model) everything() []string {
 	page.Space()
 	m.describe(c, f, true)
 	page.Space()
+	if f.Challenge != nil && !f.Challenge.Doubt {
+		c.Heading("Why it held up")
+		c.Text(f.Challenge.Reason)
+		page.Space()
+	}
 	c.Heading("Where it was seen")
 	page.Space()
 	for _, e := range f.Evidence {

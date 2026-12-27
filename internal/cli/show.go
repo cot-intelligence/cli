@@ -25,7 +25,7 @@ func newShowCmd(a *app, opts *options) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := args[0]
-			study, _, err := a.known(cmd.Context(), opts)
+			study, _, err := a.known(cmd.Context(), cmd.ErrOrStderr(), opts)
 			if err != nil {
 				return err
 			}
@@ -55,6 +55,13 @@ func (a *app) writeDetails(page *ui.Screen, f finding.Finding, all bool) {
 	c := page.Plain()
 	c.Title(f.Title)
 	c.Dim(strings.TrimSpace(f.Seen() + " " + f.Impact))
+	if f.Challenge != nil {
+		label := "Why it held up: "
+		if f.Challenge.Doubt {
+			label = "Not certain: "
+		}
+		c.Text(label + f.Challenge.Reason)
+	}
 	page.Space()
 	if f.Fix != nil {
 		c.Heading(f.Fix.About)

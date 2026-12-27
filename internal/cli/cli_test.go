@@ -63,7 +63,7 @@ func (m *machine) addSession(id, dir string, at time.Time, command string, outpu
 	} {
 		role := []string{"user", "assistant", "user"}[i]
 		line, err := json.Marshal(map[string]any{
-			"type": role, "uuid": fmt.Sprint(id, i), "cwd": dir, "timestamp": at.Add(time.Duration(i) * time.Second), "message": message,
+			"type": role, "uuid": fmt.Sprint(id, "-", i), "cwd": dir, "timestamp": at.Add(time.Duration(i) * time.Second), "message": message,
 		})
 		if err != nil {
 			m.t.Fatal(err)

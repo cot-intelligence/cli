@@ -44,7 +44,7 @@ func writeReport(w io.Writer, r *analysis.Report, flags, note string) error {
 		page.Space()
 		c.Command("See one:", program()+" show <name>"+flags)
 	}
-	for _, s := range []string{failures(r), note, unreadable(r)} {
+	for _, s := range []string{failures(r), leftOut(r), note, unreadable(r)} {
 		if s != "" {
 			page.Space()
 			c.Dim(s)
@@ -89,6 +89,14 @@ func failures(r *analysis.Report) string {
 		return ""
 	}
 	return "Not investigated this time: " + strings.Join(failed, "; ") + "."
+}
+
+// leftOut says that some findings are missing on purpose.
+func leftOut(r *analysis.Report) string {
+	if len(r.SetAside) == 0 {
+		return ""
+	}
+	return "Left out: " + text.Count(len(r.SetAside), "finding") + " that did not hold up when challenged. --json lists them."
 }
 
 func writeNoSessions(page *ui.Screen, r *analysis.Report) {

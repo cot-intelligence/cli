@@ -29,6 +29,8 @@ type Task struct {
 	Prompt string
 	// Schema is the JSON schema that the answer must follow.
 	Schema json.RawMessage
+	// Doing, if set, is told in a few words what the agent is doing.
+	Doing func(string)
 }
 
 // Reply is an agent's answer.
@@ -41,13 +43,16 @@ type Reply struct {
 // Result is what an agent found in one area.
 type Result struct {
 	Findings []finding.Finding `json:"findings"`
-	// Rejected are leads from local checks that the agent thinks are wrong.
+	// Rejected is what did not hold up, whoever found it.
 	Rejected []Rejection `json:"rejected,omitempty"`
+	// Leads says how the findings of the local checks did, by ID.
+	Leads map[string]finding.Challenge `json:"leads,omitempty"`
 }
 
 // Rejection says why something is not worth reporting.
 type Rejection struct {
 	ID     string `json:"id"`
+	Title  string `json:"title,omitempty"`
 	Reason string `json:"reason"`
 }
 
@@ -71,15 +76,27 @@ type Input struct {
 	Local []finding.Finding
 	// Known holds what was found in this area before.
 	Known []finding.Finding
+	// SetAside holds what did not hold up before.
+	SetAside []Rejection
 	// Fixed holds what the person has had cot fix, in any area.
 	Fixed []finding.Finding
 	// Projects are the directories that a fix can belong in.
 	Projects []string
+	// Doing, if set, is told in a few words what is going on.
+	Doing func(string)
 }
 
-// Area has an agent investigate one area.
+func (in Input) doing(what string) {
+	if in.Doing != nil {
+		in.Doing(what)
+	}
+}
+
+// Area has an agent investigate one area, and another try to prove it wrong.
+// Nothing comes out of here that was not challenged.
 func Area(ctx context.Context, runner Runner, a area.Area, in Input) (Result, float64, error) {
-	reply, err := runner.Run(ctx, Task{System: system, Prompt: areaPrompt(a, in), Schema: areaSchema(a)})
+	in.doing("starting")
+	reply, err := runner.Run(ctx, Task{System: system, Prompt: areaPrompt(a, in), Schema: areaSchema(a), Doing: in.doing})
 	if err != nil {
 		return Result{}, reply.CostUSD, err
 	}
@@ -87,7 +104,8 @@ func Area(ctx context.Context, runner Runner, a area.Area, in Input) (Result, fl
 	if err := json.Unmarshal(reply.Output, &answer); err != nil {
 		return Result{}, reply.CostUSD, fmt.Errorf("the agent's answer could not be read: %w", err)
 	}
-	return check(a, in, answer), reply.CostUSD, nil
+	result, cost, err := challenge(ctx, runner, a, in, check(a, in, answer))
+	return result, reply.CostUSD + cost, err
 }
 
 func areaPrompt(a area.Area, in Input) string {
@@ -120,6 +138,14 @@ func areaPrompt(a area.Area, in Input) string {
 		b.WriteString("Found in an earlier run. Check whether each still holds, and keep its ID if you report it again:\n")
 		for _, f := range in.Known {
 			fmt.Fprintf(&b, "- %s: %s\n", f.ID, f.Title)
+		}
+		b.WriteString("\n")
+	}
+
+	if len(in.SetAside) > 0 {
+		b.WriteString("Looked into before and found wrong or harmless. Do not report these again in any form, unless there is something new:\n")
+		for _, x := range in.SetAside {
+			fmt.Fprintf(&b, "- %s: %s %s\n", x.ID, x.Title, x.Reason)
 		}
 		b.WriteString("\n")
 	}

@@ -100,9 +100,10 @@ It looks at the last 30 days. These are patterns, not proof: press `w` to see wh
 ## How it works
 
 1. **Local checks** count what can be counted, in seconds.
-2. **Your own Claude Code investigates**, if you agree. Eight agents each study one area, then a last one compares what they found. This takes a minute or two.
-3. **`cot` checks their work.** A finding needs quotes that really exist, and a fix that is safe to make.
-4. **It remembers.** Next time it opens with what it knows, and only investigates again when there is enough new to see.
+2. **Your own Claude Code investigates**, if you agree. Eight agents each study one area.
+3. **Every finding is challenged.** Another agent, which did not write it, tries to prove it wrong: is it true, does it keep happening, did you ask for it, does it do harm, and does the fix end it? What does not hold up is left out.
+4. **`cot` checks their work.** Quotes must really exist, a permission rule must catch something that happened, and a fix must be safe to make. A session and its forks count as one conversation.
+5. **It remembers.** Next time it opens with what it knows, and only investigates again when there is enough new to see.
 
 A fix only ever adds something. It never loosens a permission, and leaves a file alone if it does not understand it. Community tools are the exception: Enter opens their page, and you decide.
 
@@ -183,7 +184,7 @@ Outside a terminal, `cot` prints a short list. `cot show <name>` prints one find
 
 Security habits are reported the first time. The others need at least three sessions, except `unused-skills`, which needs a history of ten. `unchecked-edits` must also happen in at least one in five turns that change code.
 
-When a case is unclear, `cot` stays quiet rather than raise a false alarm, so it can miss some. Token counts are estimates.
+When a case is unclear, `cot` stays quiet rather than raise a false alarm, so it can miss some. Token counts are estimates. A danger that a local check counted is never left out: if the challenge raises a doubt, you see both.
 
 </details>
 

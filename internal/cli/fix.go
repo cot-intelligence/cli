@@ -24,7 +24,7 @@ func (a *app) openScreen(ctx context.Context, out io.Writer, r *analysis.Report,
 	}
 	return a.browse(a.stdin, out, browse.Content{
 		About: scopeName(r), Extent: extent(r), Findings: findings,
-		Note:  strings.TrimSpace(strings.Join([]string{note, failures(r), unreadable(r), a.aboutApp(m)}, " ")),
+		Note:  strings.TrimSpace(strings.Join([]string{note, failures(r), leftOut(r), unreadable(r), a.aboutApp(m)}, " ")),
 		Place: a.place, Open: a.openURL,
 		Fix:  func(f finding.Finding) (finding.Finding, error) { return a.fix(m, f) },
 		Undo: func(f finding.Finding) (finding.Finding, error) { return a.undo(m, f) },

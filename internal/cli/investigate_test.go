@@ -22,6 +22,8 @@ import (
 type fakeAgent struct {
 	runs atomic.Int32
 	fail string
+	// refute has the finding fail when it is challenged.
+	refute bool
 }
 
 func (a *fakeAgent) Run(_ context.Context, task investigate.Task) (investigate.Reply, error) {
@@ -31,6 +33,11 @@ func (a *fakeAgent) Run(_ context.Context, task investigate.Task) (investigate.R
 	}
 	out := `{"findings":[],"rejected_leads":[]}`
 	switch {
+	case strings.Contains(task.Prompt, "Try to prove these findings wrong"):
+		out = `{"rulings":[{"id":"do-the-thing","ruling":"holds","reason":"You typed it in both."}]}`
+		if a.refute {
+			out = strings.NewReplacer("holds", "refuted", "You typed it in both.", "Only once.").Replace(out)
+		}
 	case strings.Contains(task.Prompt, "Several agents"):
 		out = `{"ranked":[],"dropped":[]}`
 	case strings.Contains(task.Prompt, "Your area: Your patterns"):
@@ -80,13 +87,24 @@ func TestInvestigation(t *testing.T) {
 		t.Error("--fresh did not investigate again")
 	}
 
-	wantContains(t, m.mustRun("show", "do-the-thing"), "Seen in at least 2 sessions", "It is done.", "Always do\n    the thing.", "a0")
+	wantContains(t, m.mustRun("show", "do-the-thing"), "Seen in at least 2 sessions", "Why it held up: You typed it in both.", "It is done.", "Always do\n    the thing.", "a0")
 	wantContains(t, m.mustRun("dismiss", "do-the-thing"), "--undo")
 	if strings.Contains(m.mustRun(), "You keep asking") {
 		t.Error("a dismissed finding is still shown")
 	}
 	m.mustRun("dismiss", "--undo", "do-the-thing")
 	wantContains(t, m.mustRun("--no-ai"), "You keep asking for the thing.")
+}
+
+func TestWhatDoesNotHoldUpIsLeftOut(t *testing.T) {
+	m, agent := newInvestigated(t)
+	agent.refute = true
+	out := m.mustRun("--ai")
+	if strings.Contains(out, "You keep asking") {
+		t.Errorf("shown although it was refuted:\n%s", out)
+	}
+	wantContains(t, out, "1 finding that did not hold up")
+	wantContains(t, m.mustRun("--no-ai", "--json"), "You keep asking for the thing.", "Only once.")
 }
 
 func TestOneFailedAreaIsReportedAndRetried(t *testing.T) {

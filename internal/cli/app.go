@@ -18,6 +18,7 @@ import (
 	"github.com/cot-intelligence/cli/internal/investigate/claude"
 	"github.com/cot-intelligence/cli/internal/memory"
 	"github.com/cot-intelligence/cli/internal/toolserver"
+	"github.com/cot-intelligence/cli/internal/ui"
 )
 
 // app is what the commands need from the outside.
@@ -103,9 +104,25 @@ func claudeRunner(project string, opts *options) investigate.Runner {
 	}
 }
 
+// open reads the material and, since that can take a few seconds, says so.
+func (a *app) open(ctx context.Context, stderr io.Writer, opts *options) (*analysis.Study, error) {
+	status := ui.NewStatus(stderr)
+	defer status.Clear()
+	status.Say("Finding your sessions", 0, 0)
+	machine := a.machine
+	machine.Reading = func(done, total int) {
+		if done < total {
+			status.Say(fmt.Sprintf("Reading your sessions, %d of %d", done, total), done, total)
+		} else {
+			status.Say("Looking for what keeps happening", 0, 0)
+		}
+	}
+	return machine.Open(ctx, opts.scope())
+}
+
 // known opens the material and adds what earlier investigations found.
-func (a *app) known(ctx context.Context, opts *options) (*analysis.Study, *memory.Memory, error) {
-	study, err := a.machine.Open(ctx, opts.scope())
+func (a *app) known(ctx context.Context, stderr io.Writer, opts *options) (*analysis.Study, *memory.Memory, error) {
+	study, err := a.open(ctx, stderr, opts)
 	if err != nil {
 		return nil, nil, err
 	}

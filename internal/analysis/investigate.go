@@ -44,10 +44,18 @@ func (s *Study) messagesSince(at time.Time) int {
 	return n
 }
 
+// Watch is told how an investigation goes. Its functions may be called at the
+// same time.
+type Watch struct {
+	// Doing says in a few words what happens in an area.
+	Doing func(area.Area, string)
+	// Done is called after each area.
+	Done func(area.Area, investigate.Result, error)
+}
+
 // Investigate has agents study the given areas and records what they find. One
 // area that fails does not stop the others; the report says why it is missing.
-// Done is called after each area, one at a time.
-func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *memory.Memory, known *memory.Scope, areas []area.Area, done func(area.Area, investigate.Result, error)) error {
+func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *memory.Memory, known *memory.Scope, areas []area.Area, watch Watch) error {
 	local := s.Report.Findings
 	var (
 		mu       sync.Mutex
@@ -62,7 +70,7 @@ func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *m
 		fixed = append(fixed, f.Finding)
 	}
 	for _, a := range areas {
-		in := investigate.Input{Library: s.Library, Local: local, Known: before[a.ID].Findings, Fixed: fixed, Projects: s.projects}
+		in := investigate.Input{Library: s.Library, Local: local, Known: before[a.ID].Findings, SetAside: before[a.ID].Rejected, Fixed: fixed, Projects: s.projects, Doing: func(what string) { watch.Doing(a, what) }}
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
@@ -77,7 +85,7 @@ func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *m
 				known.Replace(a.ID, s.now, result)
 			}
 			if ctx.Err() == nil {
-				done(a, result, err)
+				watch.Done(a, result, err)
 			}
 		})
 	}
@@ -142,6 +150,8 @@ func (s *Study) Complete(m *memory.Memory, known *memory.Scope) {
 		}
 		r.Findings = append(r.Findings, f)
 	}
+	// What is not certain comes last, however serious it would be.
+	slices.SortStableFunc(r.Findings, func(a, b finding.Finding) int { return doubt(a) - doubt(b) })
 	r.Findings = append(r.Findings, fixed...)
 	for id, f := range known.Past {
 		percent, ok := s.percent(f)
@@ -231,4 +241,11 @@ func (s *Study) percent(f finding.Finding) (int, bool) {
 		return 0, false
 	}
 	return 100 * sessions / s.Report.Sessions, true
+}
+
+func doubt(f finding.Finding) int {
+	if f.Challenge != nil && f.Challenge.Doubt {
+		return 1
+	}
+	return 0
 }

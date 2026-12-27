@@ -3,7 +3,10 @@ package library
 import (
 	"fmt"
 	"regexp"
+	"slices"
 
+	"github.com/cot-intelligence/cli/internal/permission"
+	"github.com/cot-intelligence/cli/internal/redact"
 	"github.com/cot-intelligence/cli/internal/text"
 )
 
@@ -73,7 +76,7 @@ func (l *Library) each(q Query, visit func(src *source, number int, shown string
 			}
 			tally.Matches++
 			if src.session != nil {
-				sessions[src.session.ID] = true
+				sessions[src.session.Conversation()] = true
 			}
 			visit(src, i+1, e.label+around(body, at[0]))
 		}
@@ -96,4 +99,48 @@ func around(s string, at int) string {
 		shown += "…"
 	}
 	return shown
+}
+
+// Conversations is how many there are, to compare a Tally with.
+func (l *Library) Conversations() int {
+	all := map[string]bool{}
+	for _, src := range l.sources {
+		if src.session != nil {
+			all[src.session.Conversation()] = true
+		}
+	}
+	return len(all)
+}
+
+// Caught returns what permission rules would have applied to, had they been
+// there: how often, and the latest few cases. Known is false if that cannot be
+// told for all of the rules.
+func (l *Library) Caught(rules []string) (count int, latest []string, known bool) {
+	const shown = 4
+	if len(rules) == 0 || slices.ContainsFunc(rules, func(r string) bool { return !permission.Known(r) }) {
+		return 0, nil, false
+	}
+	for _, src := range l.sources {
+		if src.session == nil {
+			continue
+		}
+		for i, e := range src.session.Events {
+			if e.Call == nil || !slices.ContainsFunc(rules, func(r string) bool { return permission.Matches(r, e.Call) }) {
+				continue
+			}
+			count++
+			latest = append(latest, fmt.Sprintf("%s#%d %s", src.name, i+1, redact.Line(e.Call.Target, snippet)))
+		}
+	}
+	return count, latest[max(0, len(latest)-shown):], true
+}
+
+// SourceOf returns the name of the source that is kept in a file.
+func (l *Library) SourceOf(path string) string {
+	for _, src := range l.sources {
+		if src.path == path {
+			return src.name
+		}
+	}
+	return ""
 }

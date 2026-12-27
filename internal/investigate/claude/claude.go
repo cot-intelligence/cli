@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cot-intelligence/cli/internal/investigate"
+	"github.com/cot-intelligence/cli/internal/redact"
 )
 
 // Runner implements investigate.Runner.
@@ -71,7 +72,7 @@ func (r Runner) Run(ctx context.Context, task investigate.Task) (investigate.Rep
 		return investigate.Reply{}, fmt.Errorf("start Claude Code: %w", err)
 	}
 
-	reply, readErr := r.read(stdout)
+	reply, readErr := r.read(stdout, task.Doing)
 	if readErr != nil {
 		cancel()
 	}
@@ -111,13 +112,16 @@ func (r Runner) args(config string, task investigate.Task) []string {
 }
 
 type message struct {
-	Type       string          `json:"type"`
-	Subtype    string          `json:"subtype"`
-	Tools      []string        `json:"tools"`
-	IsError    bool            `json:"is_error"`
-	Result     string          `json:"result"`
-	Output     json.RawMessage `json:"structured_output"`
-	CostUSD    float64         `json:"total_cost_usd"`
+	Type    string          `json:"type"`
+	Subtype string          `json:"subtype"`
+	Tools   []string        `json:"tools"`
+	IsError bool            `json:"is_error"`
+	Result  string          `json:"result"`
+	Output  json.RawMessage `json:"structured_output"`
+	CostUSD float64         `json:"total_cost_usd"`
+	Message struct {
+		Content []content `json:"content"`
+	} `json:"message"`
 	MCPServers []struct {
 		Name   string `json:"name"`
 		Status string `json:"status"`
@@ -126,7 +130,7 @@ type message struct {
 
 // read follows the agent's messages. It fails if the agent has any tool it
 // should not have, since a later version could change what the options do.
-func (r Runner) read(stdout io.Reader) (investigate.Reply, error) {
+func (r Runner) read(stdout io.Reader, doing func(string)) (investigate.Reply, error) {
 	var reply investigate.Reply
 	started := false
 	reader := bufio.NewReader(stdout)
@@ -139,6 +143,12 @@ func (r Runner) read(stdout io.Reader) (investigate.Reply, error) {
 				started = true
 				if err := r.checkTools(m); err != nil {
 					return reply, err
+				}
+			case m.Type == "assistant" && doing != nil:
+				for _, c := range m.Message.Content {
+					if what := r.activity(c); what != "" {
+						doing(what)
+					}
 				}
 			case m.Type == "result":
 				reply.CostUSD = m.CostUSD
@@ -160,6 +170,35 @@ func (r Runner) read(stdout io.Reader) (investigate.Reply, error) {
 			return reply, err
 		}
 	}
+}
+
+type content struct {
+	Type  string `json:"type"`
+	Name  string `json:"name"`
+	Input struct {
+		Pattern string `json:"pattern"`
+	} `json:"input"`
+}
+
+// activity says in a few words what a tool call is for.
+func (r Runner) activity(c content) string {
+	if c.Type != "tool_use" {
+		return ""
+	}
+	switch strings.TrimPrefix(c.Name, "mcp__"+r.Server+"__") {
+	case answerTool:
+		return "writing up"
+	case "overview":
+		return "getting an overview"
+	case "messages":
+		return "reading your messages"
+	case "read", "read_entry":
+		return "reading a session"
+	case "search":
+		const shown = 40
+		return "searching for " + redact.Line(c.Input.Pattern, shown)
+	}
+	return ""
 }
 
 func (r Runner) checkTools(m message) error {

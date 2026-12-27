@@ -80,6 +80,7 @@ func idsOf(findings []finding.Finding) []string {
 // keyed by area ID. An investigated finding replaces the lead it came from.
 func Combine(local []finding.Finding, results map[string]Result) (findings []finding.Finding, setAside []Rejection) {
 	rejected := map[string]bool{}
+	doubts := map[string]finding.Challenge{}
 	for _, a := range area.All {
 		r := results[a.ID]
 		for _, f := range r.Findings {
@@ -99,16 +100,29 @@ func Combine(local []finding.Finding, results map[string]Result) (findings []fin
 			findings = append(findings, f)
 		}
 		for _, x := range r.Rejected {
+			if finding.Find(local, x.ID) == nil && !hasID(r.Findings, x.ID) {
+				if area.OfCheck(x.ID) == "" {
+					setAside = append(setAside, x)
+				}
+				continue
+			}
 			// A lead without sessions is a plain fact about the setup, so there is
 			// nothing in the sessions that could speak against it.
 			if lead := finding.Find(local, x.ID); lead != nil && !lead.Security && lead.Sessions > 0 {
 				rejected[x.ID] = true
 				setAside = append(setAside, x)
+			} else {
+				doubts[x.ID] = finding.Challenge{Reason: x.Reason, Doubt: true}
 			}
 		}
 	}
 	for _, f := range local {
 		if !hasID(findings, f.ID) && !rejected[f.ID] {
+			if c, ok := results[f.Area].Leads[f.ID]; ok {
+				f.Challenge = &c
+			} else if c, ok := doubts[f.ID]; ok {
+				f.Challenge = &c
+			}
 			findings = append(findings, f)
 		}
 	}
@@ -147,6 +161,7 @@ func (v Verdict) Apply(findings []finding.Finding) (ranked []finding.Finding, se
 	for _, d := range v.Dropped {
 		if _, own := place[d.ID]; !own && !security(d.ID) && area.OfCheck(d.ID) == "" && !gone[d.ID] && hasID(findings, d.ID) {
 			gone[d.ID] = true
+			d.Title = finding.Find(findings, d.ID).Title
 			setAside = append(setAside, d)
 		}
 	}

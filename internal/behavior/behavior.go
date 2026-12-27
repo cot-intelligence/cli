@@ -38,12 +38,16 @@ func IDs() []string {
 func Analyze(in Input) []finding.Finding {
 	findings := []finding.Finding{}
 	rank := map[string]int{}
+	conversation := map[string]string{}
+	for _, s := range in.Sessions {
+		conversation[s.ID] = s.Conversation()
+	}
 	for _, d := range detectors {
 		r := d.detect(in)
 		sessions := map[string]struct{}{}
 		for _, e := range r.evidence {
 			if e.SessionID != "" {
-				sessions[e.SessionID] = struct{}{}
+				sessions[conversation[e.SessionID]] = struct{}{}
 			}
 		}
 		if len(r.evidence) == 0 || !d.security && !d.always && len(sessions) < minSessions {

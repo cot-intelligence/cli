@@ -21,11 +21,54 @@ type answers struct {
 	output string
 	err    error
 	task   investigate.Task
+	// rulings is what the agent that challenges the findings answers. Without
+	// it, all of them hold.
+	rulings    string
+	challenge  *investigate.Task
+	challenges int
 }
 
 func (a *answers) Run(_ context.Context, task investigate.Task) (investigate.Reply, error) {
+	if ids := challenged(task); ids != nil {
+		a.challenges++
+		a.challenge = &task
+		if a.rulings == "" {
+			return investigate.Reply{Output: allHold(ids)}, nil
+		}
+		return investigate.Reply{Output: json.RawMessage(a.rulings)}, nil
+	}
 	a.task = task
 	return investigate.Reply{Output: json.RawMessage(a.output), CostUSD: 0.5}, a.err
+}
+
+// challenged returns the findings that a task asks to challenge, or nil.
+func challenged(task investigate.Task) []string {
+	var schema struct {
+		Properties struct {
+			Rulings struct {
+				Items struct {
+					Properties struct {
+						ID struct {
+							Enum []string `json:"enum"`
+						} `json:"id"`
+					} `json:"properties"`
+				} `json:"items"`
+			} `json:"rulings"`
+		} `json:"properties"`
+	}
+	if json.Unmarshal(task.Schema, &schema) != nil {
+		return nil
+	}
+	return schema.Properties.Rulings.Items.Properties.ID.Enum
+}
+
+func allHold(ids []string) json.RawMessage {
+	var rulings []map[string]string
+	for _, id := range ids {
+		rulings = append(rulings, map[string]string{"id": id, "ruling": "holds", "reason": "It is so."})
+	}
+	data, _ := json.Marshal(map[string]any{"rulings": rulings})
+	return data
 }
 
 func areaByID(t *testing.T, id string) area.Area {
@@ -44,7 +87,7 @@ func material() (l *library.Library, one, two string) {
 	prompt := func(text string) session.Event { return session.Event{Kind: session.Prompt, Text: text} }
 	l = library.New([]*session.Session{
 		{ID: "a", Path: "/a", Dir: "/w/shop", Events: []session.Event{prompt("commit it"), prompt("commit it again"), prompt("and push it")}},
-		{ID: "b", Path: "/b", Dir: "/w/blog", Events: []session.Event{prompt("push it")}},
+		{ID: "b", Path: "/b", Dir: "/w/blog", Events: []session.Event{prompt("push it"), {Kind: session.Tool, Call: &session.Call{Tool: "Bash", Op: session.OpRun, Target: "git push --force", Outcome: session.Succeeded}}}},
 	}, []setup.Doc{{Name: "global/CLAUDE.md", Text: "Be brief."}})
 	for _, line := range strings.Split(l.Overview("", 1), "\n") {
 		name, _, _ := strings.Cut(line, " | ")
@@ -107,6 +150,7 @@ func TestFixesAreChecked(t *testing.T) {
 		{"kind it does not", "patterns", `"kind":"tool","name":"rtk"`, "none"},
 		{"name that is taken", "patterns", `"kind":"command","name":"ship","text":"git push"`, "/my-ship git push"},
 		{"rules", "security", `"kind":"setting","ask":["Bash(git push*--force*)"]`, "/ ask first  Bash(git *push*--force*)"},
+		{"rules for what never happened", "agent", `"kind":"setting","deny":["Bash(npm publish*)"]`, "none"},
 		{"rules that stop everything", "agent", `"kind":"setting","deny":["Bash(*)"]`, "none"},
 		{"guard", "security", `"kind":"guard","name":"remote-script"`, "/remote-script before each shell command  cot looks for a download that goes straight into a shell"},
 		{"invented guard", "agent", `"kind":"guard","name":"rm -rf"`, "none"},

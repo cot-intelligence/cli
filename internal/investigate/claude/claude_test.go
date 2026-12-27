@@ -51,6 +51,20 @@ func TestRunner(t *testing.T) {
 	}
 }
 
+func TestSaysWhatTheAgentDoes(t *testing.T) {
+	call := func(name, input string) string {
+		return `{"type":"assistant","message":{"content":[{"type":"text","text":"hm"},{"type":"tool_use","name":"` + name + `","input":` + input + `}]}}`
+	}
+	r, _ := fakeClaude(t, "0", started, call("mcp__cot__read", `{"source":"s1"}`), call("mcp__cot__search", `{"pattern":"commit"}`), call("mcp__cot__new", `{}`), call("StructuredOutput", `{}`), done)
+	var said []string
+	if _, err := r.Run(t.Context(), investigate.Task{Schema: []byte(`{}`), Doing: func(s string) { said = append(said, s) }}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(said, ", "); got != "reading a session, searching for commit, writing up" {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestRunnerFailures(t *testing.T) {
 	for _, tt := range []struct{ name, exit, first, last, want string }{
 		{"unexpected tool", "0", strings.Replace(started, "[\"Str", "[\"Bash\",\"Str", 1), done, "must not have: Bash"},

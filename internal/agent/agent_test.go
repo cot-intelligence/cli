@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,9 +49,13 @@ func TestLoad(t *testing.T) {
 		"old":      fake("old", noon.Add(-time.Hour), "4"),
 		"broken":   nil,
 	}
-	loaded, err := Load(t.Context(), []Source{source}, noon)
+	var steps []string
+	loaded, err := Load(t.Context(), []Source{source}, noon, func(done, total int) { steps = append(steps, fmt.Sprint(done, "/", total)) })
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := strings.Join(steps, " "); got != "0/5 1/5 2/5 3/5 4/5 5/5" {
+		t.Errorf("reading was reported as %q", got)
 	}
 	if len(loaded.Problems) != 1 || loaded.Problems[0].Path != "broken" {
 		t.Errorf("Problems = %v", loaded.Problems)
@@ -64,12 +70,15 @@ func TestLoad(t *testing.T) {
 	if fork.ID != "fork" || len(fork.Events) != 1 || fork.Events[0].ID != "3" {
 		t.Errorf("second = %s with %v, want only its own event", fork.ID, fork.Events)
 	}
+	if original.Conversation() != "original" || fork.Conversation() != "original" {
+		t.Error("a fork is the same conversation")
+	}
 }
 
 func TestLoadStopsWhenCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := Load(ctx, []Source{fakeSource{"a": fake("a", noon, "1")}}, noon); !errors.Is(err, context.Canceled) {
+	if _, err := Load(ctx, []Source{fakeSource{"a": fake("a", noon, "1")}}, noon, nil); !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v", err)
 	}
 }

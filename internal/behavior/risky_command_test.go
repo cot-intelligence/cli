@@ -1,12 +1,11 @@
 package behavior_test
 
 import (
-	"regexp"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/cot-intelligence/cli/internal/finding"
+	"github.com/cot-intelligence/cli/internal/permission"
 	"github.com/cot-intelligence/cli/internal/session"
 )
 
@@ -108,15 +107,6 @@ func TestRulesCatchWhatWasSeen(t *testing.T) {
 	}
 }
 
-// asks reports whether a rule matches a command the way Claude Code 2.1.347
-// does it: * is any text, \* is a star, and the rest is exact. It does not
-// cover variables: no rule ever matched "$HOME" in a trial.
 func asks(rules []string, command string) bool {
-	return slices.ContainsFunc(rules, func(rule string) bool {
-		pattern := regexp.QuoteMeta(strings.TrimSuffix(strings.TrimPrefix(rule, "Bash("), ")"))
-		pattern = strings.ReplaceAll(pattern, `\\\*`, "\x00")
-		pattern = strings.ReplaceAll(pattern, `\*`, ".*")
-		pattern = strings.ReplaceAll(pattern, "\x00", `\*`)
-		return regexp.MustCompile("^" + pattern + "$").MatchString(command)
-	})
+	return slices.ContainsFunc(rules, func(rule string) bool { return permission.Matches(rule, ran(command).Call) })
 }

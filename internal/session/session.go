@@ -7,7 +7,10 @@ import "time"
 // Session is one conversation, or one subagent's part of it.
 type Session struct {
 	// ID identifies the conversation. A subagent shares its parent's ID.
-	ID       string
+	ID string
+	// Origin is the ID of the session that this one was forked from, if any. The
+	// two are one conversation, so what they share is not a habit.
+	Origin   string
 	Agent    string
 	Path     string
 	Subagent bool
@@ -108,4 +111,13 @@ type Call struct {
 // Ran reports whether the call was actually carried out.
 func (c *Call) Ran() bool {
 	return c.Outcome == Succeeded || c.Outcome == Failed
+}
+
+// Conversation is the same for a session, its subagents and its forks. Count
+// this to say how often something happened, never sessions.
+func (s *Session) Conversation() string {
+	if s.Origin != "" {
+		return s.Origin
+	}
+	return s.ID
 }

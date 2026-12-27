@@ -49,7 +49,7 @@ func check(a area.Area, in Input, answer areaAnswer) Result {
 			r.Findings[i] = asLead(r.Findings[i], *lead)
 			continue
 		}
-		r.Rejected = append(r.Rejected, Rejection{lead.ID, redact.Line(rejected.Reason, maxSentence)})
+		r.Rejected = append(r.Rejected, Rejection{ID: lead.ID, Title: lead.Title, Reason: redact.Line(rejected.Reason, maxSentence)})
 	}
 	return r
 }
@@ -78,7 +78,7 @@ func verify(a area.Area, in Input, c claim) (finding.Finding, bool) {
 		evidence := finding.Evidence{Path: place.Path, Time: place.Time, Detail: redact.Line(e.Quote, maxQuote)}
 		if place.Session != nil {
 			evidence.SessionID, evidence.Dir = place.Session.ID, place.Session.Dir
-			sessions[place.Session.ID] = true
+			sessions[place.Session.Conversation()] = true
 		} else {
 			evidence.Detail = place.Name + ": " + evidence.Detail
 			fromSetup = true
@@ -172,6 +172,12 @@ func checkFix(a area.Area, in Input, p *proposal, evidence []finding.Evidence) *
 	fix = change.Usable(fix)
 	if change.Check(fix) != nil {
 		return nil
+	}
+	if fix.Kind == finding.Setting {
+		// Rules that match nothing the agent ever did would not end anything.
+		if n, _, known := in.Library.Caught(slices.Concat(fix.Deny, fix.Ask)); known && n == 0 {
+			return nil
+		}
 	}
 	return &fix
 }

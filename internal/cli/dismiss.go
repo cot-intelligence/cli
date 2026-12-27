@@ -17,7 +17,7 @@ func newDismissCmd(a *app, opts *options) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := args[0]
-			study, m, err := a.known(cmd.Context(), opts)
+			study, m, err := a.known(cmd.Context(), cmd.ErrOrStderr(), opts)
 			if err != nil {
 				return err
 			}

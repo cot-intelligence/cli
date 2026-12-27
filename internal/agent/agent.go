@@ -45,8 +45,9 @@ type Loaded struct {
 }
 
 // Load reads every session active since the given time, oldest first. One
-// unreadable file is reported as a Problem and does not hide the others.
-func Load(ctx context.Context, sources []Source, since time.Time) (Loaded, error) {
+// unreadable file is reported as a Problem and does not hide the others. Reading
+// is told how many of the files are done, one call at a time. It may be nil.
+func Load(ctx context.Context, sources []Source, since time.Time, reading func(done, total int)) (Loaded, error) {
 	type job struct {
 		source Source
 		ref    Ref
@@ -70,7 +71,12 @@ func Load(ctx context.Context, sources []Source, since time.Time) (Loaded, error
 		mu     sync.Mutex
 		wg     sync.WaitGroup
 		queue  = make(chan job)
+		done   int
 	)
+	if reading == nil {
+		reading = func(int, int) {}
+	}
+	reading(0, len(jobs))
 	for range min(runtime.GOMAXPROCS(0), 8) {
 		wg.Go(func() {
 			for j := range queue {
@@ -82,6 +88,8 @@ func Load(ctx context.Context, sources []Source, since time.Time) (Loaded, error
 				case s != nil && len(s.Events) > 0 && !s.End.Before(since):
 					loaded.Sessions = append(loaded.Sessions, s)
 				}
+				done++
+				reading(done, len(jobs))
 				mu.Unlock()
 			}
 		})
@@ -107,20 +115,28 @@ func Load(ctx context.Context, sources []Source, since time.Time) (Loaded, error
 }
 
 // dropCopies removes events that a forked session copied from an earlier one,
-// so nothing is counted twice.
+// so nothing is counted twice, and notes where the fork came from.
 func dropCopies(sessions []*session.Session) []*session.Session {
-	seen := make(map[string]struct{})
+	seen := make(map[string]string) // the conversation that has an event
+	origins := make(map[string]string)
 	for _, s := range sessions {
 		s.Events = slices.DeleteFunc(s.Events, func(e session.Event) bool {
 			if e.ID == "" {
 				return false
 			}
-			if _, copied := seen[e.ID]; copied {
-				return true
+			first, copied := seen[e.ID]
+			if !copied {
+				seen[e.ID] = s.ID
+				return false
 			}
-			seen[e.ID] = struct{}{}
-			return false
+			if first != s.ID && origins[s.ID] == "" {
+				origins[s.ID] = cmp.Or(origins[first], first)
+			}
+			return true
 		})
+	}
+	for _, s := range sessions {
+		s.Origin = origins[s.ID]
 	}
 	return slices.DeleteFunc(sessions, func(s *session.Session) bool { return len(s.Events) == 0 })
 }

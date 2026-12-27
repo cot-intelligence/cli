@@ -119,11 +119,32 @@ func TestProgressWithoutTerminal(t *testing.T) {
 	}
 }
 
+func TestStatus(t *testing.T) {
+	var b bytes.Buffer
+	l := &Status{s: newScreen(&b, 60, Colors{})}
+	l.Say("Reading", 1, 2)
+	if l.Clear(); b.Len() != 0 {
+		t.Errorf("wrote %q although nobody is watching", b.String())
+	}
+	l.s.terminal = true
+	l.Say("Reading 1 of 2", 1, 2)
+	l.Say("Reading 1 of 2", 1, 2)
+	l.Clear()
+	if out := b.String(); strings.Count(out, "Reading") != 1 || strings.Contains(out, "\n") || !strings.HasSuffix(out, "\r"+ansi.EraseLineRight) {
+		t.Errorf("got %q", out)
+	}
+}
+
 func TestProgressInTerminal(t *testing.T) {
 	var b bytes.Buffer
 	p := &Progress{s: newScreen(&b, 60, Colors{})}
 	p.s.terminal = true
 	p.Start("Taking a look", "3 sessions", []string{"Security", "Cost"}, "Choosing what matters")
+	defer p.Stop()
+	p.Doing("Cost", "searching for x")
+	if out := b.String(); !strings.Contains(out, "searching for x") || !strings.Contains(out, "waiting") || !strings.Contains(out, "0:00") {
+		t.Errorf("does not say what is going on: %q", out)
+	}
 	b.Reset()
 	p.Finish("Cost", strings.Repeat("long\nreason ", 20), true)
 	// The list is drawn again over itself, so its height must never change.

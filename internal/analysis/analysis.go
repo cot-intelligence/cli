@@ -32,6 +32,8 @@ type Machine struct {
 	// SearchPath lists the directories with commands, as in $PATH.
 	SearchPath string
 	Now        time.Time
+	// Reading, if set, is told how many session files have been read.
+	Reading func(done, total int)
 }
 
 // ThisMachine describes the machine cot runs on.
@@ -56,7 +58,7 @@ func (m Machine) sources() []agent.Source {
 }
 
 func (m Machine) load(ctx context.Context, days int) (agent.Loaded, error) {
-	return agent.Load(ctx, m.sources(), m.Now.AddDate(0, 0, -days))
+	return agent.Load(ctx, m.sources(), m.Now.AddDate(0, 0, -days), m.Reading)
 }
 
 func (m Machine) skills() ([]setup.Skill, error) {
@@ -147,7 +149,7 @@ func (m Machine) Open(ctx context.Context, scope Scope) (*Study, error) {
 	}
 	ids := map[string]bool{}
 	for _, s := range in.Sessions {
-		ids[s.ID] = true
+		ids[s.Conversation()] = true
 		r.UnreadableLines += s.Unreadable
 		for _, e := range s.Events {
 			if e.Kind == session.Prompt {

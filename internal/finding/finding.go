@@ -37,6 +37,8 @@ type Finding struct {
 	Counted bool `json:"counted"`
 	// Investigated is set when an agent looked into it.
 	Investigated bool `json:"investigated"`
+	// Challenge is what came of trying to prove it wrong. It is nil if nobody did.
+	Challenge *Challenge `json:"challenge,omitempty"`
 	// Fix is a change that is ready to use.
 	Fix *Fix `json:"fix,omitempty"`
 	// Measure finds this behavior again, to see whether it changes.
@@ -46,6 +48,13 @@ type Finding struct {
 	// was seen after that.
 	Fixed     time.Time `json:"fixed,omitzero"`
 	SeenSince int       `json:"seen_since,omitempty"`
+}
+
+// Challenge says why a finding held up, or what speaks against it.
+type Challenge struct {
+	Reason string `json:"reason"`
+	// Doubt is set if it was not confirmed, but is too serious to leave out.
+	Doubt bool `json:"doubt,omitempty"`
 }
 
 // Evidence is one place something was seen.

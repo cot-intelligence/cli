@@ -25,7 +25,8 @@ internal/change/      makes a fix in the person's setup, and undoes it
 internal/guard/       protections that come with cot, such as hooks
 internal/analysis/    what cot does, from reading to report
 internal/area/        what to look for, one entry per area
-internal/investigate/ gives areas to agents, checks and compares their answers
+internal/investigate/ gives areas to agents, challenges, checks and compares their answers
+internal/permission/  tells what a permission rule matches
 internal/library/     makes sessions and setup searchable, with secrets hidden
 internal/toolserver/  offers the library to an agent as read-only tools
 internal/memory/      what cot remembers between runs
