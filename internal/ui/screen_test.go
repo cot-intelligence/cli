@@ -85,7 +85,7 @@ func TestLogo(t *testing.T) {
 		s.Masthead(Masthead{Title: "3 things to fix", Done: 1, Total: 4, About: "shop"}, true)
 	}
 	out := ansi.Strip(render(t, 80, large))
-	for _, want := range []string{"▟", "█", "3 things to fix", "━━━━━━──────────────────", "shop"} {
+	for _, want := range []string{"▟", "█", "3 things to fix", "━━━━━━──────────────────", "shop", website} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}

@@ -83,6 +83,7 @@ type Masthead struct {
 }
 
 const (
+	website    = "cot.run"
 	meterWidth = 24
 	// logoGap is the space between the logo and the text beside it.
 	logoGap = 3
@@ -95,17 +96,31 @@ const (
 func (s *Screen) Masthead(m Masthead, large bool) {
 	room := s.width - logoWidth - logoGap
 	if !large || room < minBesideLogo {
-		s.split(s.badge()+"  "+s.title.Render(m.Title), s.dim.Render(m.About))
+		left, right := s.title.Render(m.Title), s.dim.Render(m.About)
+		// In a single line, the website is the first to go.
+		if with := s.site() + "   " + left; s.terminal && lipgloss.Width(s.badge()+with+right)+4 <= s.width {
+			left = with
+		}
+		s.split(s.badge()+"  "+left, right)
 		return
 	}
-	text := []string{"", s.title.Render(Cut(m.Title, room))}
+	text := []string{s.title.Render(Cut(m.Title, room))}
 	if m.Total > 0 {
 		text = append(text, s.meter(m.Done, m.Total, min(meterWidth, room)))
 	}
-	text = append(text, s.dim.Render(Cut(m.About, room)), "", "")
+	text = append(text, s.dim.Render(Cut(m.About, room)))
+	for len(text) < logoHeight-1 {
+		text = append(text, "")
+	}
+	text = append(text, s.site())
 	for i, line := range s.logo() {
 		s.line(0, line+strings.Repeat(" ", logoGap)+text[i])
 	}
+}
+
+// site is the address of the website, which many terminals let people click.
+func (s *Screen) site() string {
+	return s.command.Hyperlink("https://" + website).Render(website)
 }
 
 // meter draws two weights of line, so that it reads without color too.

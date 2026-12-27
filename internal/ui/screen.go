@@ -114,6 +114,7 @@ func newScreen(out io.Writer, width int, colors Colors) *Screen {
 func NewPage(width int, colors Colors) *Screen {
 	s := newScreen(io.Discard, width, colors)
 	s.width = max(minWidth, width-2*margin)
+	s.terminal = true
 	return s
 }
 
