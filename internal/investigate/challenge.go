@@ -83,7 +83,7 @@ func challenge(ctx context.Context, runner Runner, a area.Area, in Input, r Resu
 	in.doing(about)
 	reply, err := runner.Run(ctx, Task{
 		System: skeptic, Prompt: challengePrompt(in, subjects), Schema: challengeSchema(subjects),
-		Doing: func(what string) { in.doing(about + ": " + what) },
+		Doing: func(what string) { in.doing("challenging: " + what) },
 	})
 	if err != nil {
 		return Result{}, reply.CostUSD, fmt.Errorf("challenge: %w", err)

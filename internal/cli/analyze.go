@@ -39,7 +39,7 @@ func (a *app) analyze(cmd *cobra.Command, opts *options) error {
 		for i, one := range due {
 			names[i] = one.Name
 		}
-		progress.Start("Your Claude Code is taking a look", fmt.Sprintf("%s, a few minutes. You can leave this open.", text.Count(study.Report.Sessions, "session")),
+		progress.Start("Your Claude Code is taking a look", fmt.Sprintf("%s, a few minutes", text.Count(study.Report.Sessions, "session")),
 			names, "Choosing what matters most")
 		doing := func(one area.Area, what string) { progress.Doing(one.Name, what) }
 		done := func(done area.Area, r investigate.Result, err error) {
