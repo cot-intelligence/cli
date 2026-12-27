@@ -133,12 +133,18 @@ func Find(findings []Finding, id string) *Finding {
 
 // Stronger returns the fix that does more, given an agent's own and the one of
 // the local check it is about. An instruction is only a request, so it never
-// takes the place of something that Claude Code enforces.
+// takes the place of something that Claude Code enforces. A clean-up is a list
+// that only the local check keeps up to date.
 func Stronger(own, local *Fix) *Fix {
-	if own == nil || local != nil && own.Kind == Instruction && (local.Kind == Guard || local.Kind == Setting) {
+	if own == nil || own.Kind == CleanUp || local != nil && own.Kind == Instruction && (local.Kind == Guard || local.Kind == Setting) {
 		return local
 	}
 	return own
+}
+
+// Same reports whether two fixes change the same.
+func (f *Fix) Same(other *Fix) bool {
+	return f != nil && f == other || f.Covers(other) && other.Covers(f)
 }
 
 // Covers reports whether a fix does everything that another would, so that the

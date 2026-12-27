@@ -86,20 +86,15 @@ func Combine(local []finding.Finding, results map[string]Result) (findings []fin
 			if hasID(findings, f.ID) {
 				f.ID += "-" + a.ID
 			}
-			if lead := finding.Find(local, f.ID); lead != nil {
-				// The numbers may be newer than the investigation.
-				f.Sessions, f.Count, f.Causes, f.Security = lead.Sessions, lead.Count, lead.Causes, lead.Security
-				f.Counted = true
-				f.Fix = finding.Stronger(f.Fix, lead.Fix)
-				if f.Fix != nil && f.Fix.Kind == finding.CleanUp {
-					f.Fix = lead.Fix
-				}
-			}
 			f.Impact = withoutNumbers(f.Impact)
 			// A saved quote may be from before cot knew this kind of secret.
 			f.Evidence = slices.Clone(f.Evidence)
 			for i := range f.Evidence {
 				f.Evidence[i].Detail = redact.Text(f.Evidence[i].Detail)
+			}
+			if lead := finding.Find(local, f.ID); lead != nil {
+				// The numbers may be newer than the investigation.
+				f = asLead(f, *lead)
 			}
 			findings = append(findings, f)
 		}

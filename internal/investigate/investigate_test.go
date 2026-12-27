@@ -266,6 +266,37 @@ func TestAnInstructionNeverReplacesAGuard(t *testing.T) {
 	}
 }
 
+// TestTheTitleFitsTheFix: an agent may narrow a lead down to something that the
+// fix of the local check does not end.
+func TestTheTitleFitsTheFix(t *testing.T) {
+	const theirs, ours = "Agent bypasses rtk", "The agent reads very long command output."
+	lead := finding.Finding{
+		ID: "long-output", Area: "cost", Sessions: 3, Title: ours, Impact: "About 900 tokens.",
+		Evidence: []finding.Evidence{{Detail: "git log"}}, Fix: &finding.Fix{Kind: finding.Guard, Name: "short-output"},
+	}
+	for _, tt := range []struct {
+		name string
+		fix  *finding.Fix
+		want string
+	}{
+		{"its request gives way to the guard", &finding.Fix{Kind: finding.Instruction, Text: "Use rtk."}, ours},
+		{"it leaves the fix to cot", nil, ours},
+		{"the same guard, from an earlier run", &finding.Fix{Kind: finding.Guard, Name: "short-output"}, ours},
+		{"a fix of its own", &finding.Fix{Kind: finding.Tool, Name: "rtk"}, theirs},
+	} {
+		got, _ := investigate.Combine([]finding.Finding{lead}, map[string]investigate.Result{
+			"cost": {Findings: []finding.Finding{{ID: "long-output", Title: theirs, Impact: "Files stay.", Investigated: true, Fix: tt.fix}}},
+		})
+		f := got[0]
+		if f.Title != tt.want || !f.Investigated {
+			t.Errorf("%s: got %q", tt.name, f.Title)
+		}
+		if tt.want == ours && (f.Impact != lead.Impact || len(f.Evidence) != 1) {
+			t.Errorf("%s: impact = %q, evidence = %v", tt.name, f.Impact, f.Evidence)
+		}
+	}
+}
+
 func TestSavedQuotesAreHiddenAgain(t *testing.T) {
 	saved := []finding.Finding{{ID: "x", Evidence: []finding.Evidence{{Detail: "grep ghp_" + strings.Repeat("a1B2", 8)}}}}
 	got, _ := investigate.Combine(nil, map[string]investigate.Result{"security": {Findings: saved}})

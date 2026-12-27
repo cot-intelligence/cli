@@ -109,14 +109,21 @@ func verify(a area.Area, in Input, c claim) (finding.Finding, bool) {
 
 // asLead lets a finding take the place of a lead. The local check counted every
 // case, and the agent only a few.
+//
+// What it says and what the fix does have to belong together. So if the fix is
+// that of the lead, the words and examples are too: an agent often narrows a
+// lead down to something that this fix would not end.
 func asLead(f, lead finding.Finding) finding.Finding {
 	f.ID, f.Security = lead.ID, lead.Security
 	f.Sessions, f.Count, f.Causes, f.Measure = lead.Sessions, lead.Count, lead.Causes, nil
 	f.Counted = true
+	f.Fix = finding.Stronger(f.Fix, lead.Fix)
+	if f.Fix.Same(lead.Fix) {
+		f.Fix, f.Title, f.Impact, f.Evidence = lead.Fix, lead.Title, lead.Impact, lead.Evidence
+	}
 	if len(f.Evidence) == 0 {
 		f.Evidence = lead.Evidence
 	}
-	f.Fix = finding.Stronger(f.Fix, lead.Fix)
 	return f
 }
 

@@ -187,6 +187,10 @@ func (s *Study) fixed(m *memory.Memory, now []finding.Finding) []finding.Finding
 			continue
 		}
 		if current != nil {
+			if f.Fix.Same(current.Fix) {
+				// It may have been told in other words when it was fixed.
+				f.Title, f.Impact = current.Title, current.Impact
+			}
 			for _, e := range current.Evidence {
 				if e.Time.After(f.Fixed) {
 					f.SeenSince++
