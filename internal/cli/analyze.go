@@ -64,7 +64,7 @@ func (a *app) analyze(cmd *cobra.Command, opts *options) error {
 		return writeJSON(out, study.Report)
 	}
 	if a.interactive && study.Report.Sessions > 0 {
-		return a.openScreen(out, study.Report, m, note)
+		return a.openScreen(ctx, out, study.Report, m, note)
 	}
 	return writeReport(out, study.Report, opts.flags(), note)
 }

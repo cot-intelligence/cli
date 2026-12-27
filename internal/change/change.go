@@ -116,6 +116,27 @@ func (s Setup) Apply(id string, fix finding.Fix) (Receipt, error) {
 	return r, nil
 }
 
+// AddLine adds a line with a comment above it to a text file, such as the one
+// that a shell reads when it starts. It is not for a fix that an agent wrote.
+func AddLine(path, comment, line string) (Receipt, error) {
+	if strings.ContainsAny(comment+line, "\r\n") {
+		return Receipt{}, errors.New("it is more than one line")
+	}
+	r := Receipt{Path: path}
+	old, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		r.Created = true
+	case err != nil:
+		return Receipt{}, fmt.Errorf("read file: %w", err)
+	}
+	r.Text = gap(string(old)) + "# " + comment + "\n" + line + "\n"
+	if err := write(path, string(old)+r.Text); err != nil {
+		return Receipt{}, err
+	}
+	return r, nil
+}
+
 // Undo takes back what a receipt describes, and nothing else.
 func Undo(r Receipt) error {
 	data, err := os.ReadFile(r.Path)
@@ -151,15 +172,18 @@ func Undo(r Receipt) error {
 }
 
 func instruction(id, text, old string) string {
-	gap := ""
+	return fmt.Sprintf("%s<!-- added by cot: %s -->\n%s\n<!-- end of %s -->\n", gap(old), id, text, id)
+}
+
+// gap is what leaves an empty line between a text and what is added to it.
+func gap(old string) string {
 	switch {
 	case old == "":
+		return ""
 	case strings.HasSuffix(old, "\n"):
-		gap = "\n"
-	default:
-		gap = "\n\n"
+		return "\n"
 	}
-	return fmt.Sprintf("%s<!-- added by cot: %s -->\n%s\n<!-- end of %s -->\n", gap, id, text, id)
+	return "\n\n"
 }
 
 // document writes a command or skill. The header is built here, because it can

@@ -144,9 +144,16 @@ func (m model) fix() model {
 			break
 		}
 		m.replace(done)
-		m.message = "Fixed. Your next Claude Code session uses it. Press u to undo."
+		m.message = fixedMessage(f.Fix.Kind)
 	}
 	return m
+}
+
+func fixedMessage(kind finding.FixKind) string {
+	if kind == finding.Alias {
+		return "Fixed. It works in every new terminal. Press u to undo."
+	}
+	return "Fixed. Your next Claude Code session uses it. Press u to undo."
 }
 
 func (m *model) replace(f finding.Finding) {

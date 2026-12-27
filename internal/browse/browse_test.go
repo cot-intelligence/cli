@@ -192,3 +192,9 @@ func TestTheLogoStaysInPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestAShellFixNeedsANewTerminal(t *testing.T) {
+	if got := fixedMessage(finding.Alias); !strings.Contains(got, "new terminal") {
+		t.Errorf("message = %q", got)
+	}
+}

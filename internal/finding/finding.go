@@ -80,6 +80,7 @@ const (
 	Skill       FixKind = "skill"       // a new or tailored skill
 	Setting     FixKind = "setting"     // permission rules that block or ask
 	CleanUp     FixKind = "clean-up"    // skills to keep out of the way
+	Alias       FixKind = "alias"       // a line for the shell, which only cot itself comes up with
 	Tool        FixKind = "tool"        // a reviewed community tool
 	Manual      FixKind = "manual"      // something only the person can do
 )

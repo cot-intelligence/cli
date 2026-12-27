@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -16,9 +17,13 @@ import (
 	"github.com/cot-intelligence/cli/internal/memory"
 )
 
-func (a *app) openScreen(out io.Writer, r *analysis.Report, m *memory.Memory, note string) error {
+func (a *app) openScreen(ctx context.Context, out io.Writer, r *analysis.Report, m *memory.Memory, note string) error {
+	findings := r.Findings
+	if f := a.commandFinding(ctx, m); f != nil {
+		findings = append([]finding.Finding{*f}, findings...)
+	}
 	return a.browse(a.stdin, out, browse.Content{
-		About: scopeName(r), Extent: extent(r), Findings: r.Findings,
+		About: scopeName(r), Extent: extent(r), Findings: findings,
 		Note:  strings.TrimSpace(strings.Join([]string{note, failures(r), unreadable(r), a.aboutApp(m)}, " ")),
 		Place: a.place, Open: a.openURL,
 		Fix:  func(f finding.Finding) (finding.Finding, error) { return a.fix(m, f) },
@@ -39,6 +44,9 @@ func (a *app) setup() change.Setup { return change.Setup{ConfigDir: a.machine.Cl
 // place names the file that a fix changes, as short as it is clear.
 func (a *app) place(fix finding.Fix) string {
 	path := a.setup().Path(fix)
+	if fix.Kind == finding.Alias {
+		path = shellFile()
+	}
 	if home, err := os.UserHomeDir(); err == nil {
 		if rel, err := filepath.Rel(home, path); err == nil && filepath.IsLocal(rel) {
 			return "~/" + filepath.ToSlash(rel)
@@ -50,7 +58,7 @@ func (a *app) place(fix finding.Fix) string {
 // fix makes a change and remembers how to undo it. A change that cannot be
 // remembered is taken back, so that there is never one without an undo.
 func (a *app) fix(m *memory.Memory, f finding.Finding) (finding.Finding, error) {
-	receipt, err := a.setup().Apply(f.ID, *f.Fix)
+	receipt, err := a.apply(f)
 	if err != nil {
 		return f, err
 	}
@@ -62,6 +70,13 @@ func (a *app) fix(m *memory.Memory, f finding.Finding) (finding.Finding, error) 
 		return f, errors.Join(err, change.Undo(receipt))
 	}
 	return done, nil
+}
+
+func (a *app) apply(f finding.Finding) (change.Receipt, error) {
+	if f.Fix.Kind == finding.Alias {
+		return addAlias(f)
+	}
+	return a.setup().Apply(f.ID, *f.Fix)
 }
 
 func (a *app) undo(m *memory.Memory, f finding.Finding) (finding.Finding, error) {

@@ -159,7 +159,8 @@ Outside a terminal, `cot` prints a short list. `cot show <name>` prints one find
 | Name | Habit |
 |---|---|
 | `secret-read` | The agent opens files that usually hold secrets |
-| `risky-command` | The agent runs commands that can destroy work or run unknown code |
+| `risky-command` | The agent runs commands that can destroy work |
+| `remote-script` | The agent runs scripts straight from the internet |
 | `repeated-failure` | The agent repeats a failing step without changing anything |
 | `unchecked-edits` | The agent changes code and stops without checking it |
 | `long-output` | The agent reads very long command output |
@@ -186,7 +187,7 @@ When a case is unclear, `cot` stays quiet rather than raise a false alarm, so it
 
 Both have a command called `cot`, but no command means two things. `cot` opens this one, and `cot up`, `cot status` and the app's other commands are passed on to the app. When you have the app, `cot --help` lists those too. The app's own hooks use its full path, so they keep working.
 
-If plain `cot` only prints a list of the app's commands, your app is too old to open this one. Update the app, or run `cot-cli`, which is the same program.
+If plain `cot` only prints a list of the app's commands, your app is too old to open this one. Run `cot-cli`, which is the same program, and press Enter on the first item: it adds an alias to your shell, so that `cot` opens this in every new terminal. Updating the app works too.
 
 ## Contributing
 
