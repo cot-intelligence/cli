@@ -10,6 +10,7 @@ import (
 	"github.com/cot-intelligence/cli/internal/catalog"
 	"github.com/cot-intelligence/cli/internal/change"
 	"github.com/cot-intelligence/cli/internal/finding"
+	"github.com/cot-intelligence/cli/internal/guard"
 	"github.com/cot-intelligence/cli/internal/library"
 	"github.com/cot-intelligence/cli/internal/redact"
 )
@@ -115,9 +116,7 @@ func asLead(f, lead finding.Finding) finding.Finding {
 	if len(f.Evidence) == 0 {
 		f.Evidence = lead.Evidence
 	}
-	if f.Fix == nil {
-		f.Fix = lead.Fix
-	}
+	f.Fix = finding.Stronger(f.Fix, lead.Fix)
 	return f
 }
 
@@ -147,6 +146,13 @@ func checkFix(a area.Area, in Input, p *proposal, evidence []finding.Evidence) *
 		}
 		fix.Name, fix.URL = entry.Name, entry.Source
 		return &fix
+	case finding.Guard:
+		g := guard.Find(p.Name)
+		if g == nil {
+			return nil
+		}
+		// What it does is known, so an agent does not get to describe it.
+		fix.Name, fix.About = g.Name, g.About
 	case finding.Setting:
 		fix.Deny, fix.Ask = p.Deny, p.Ask
 	case finding.Command, finding.Skill:

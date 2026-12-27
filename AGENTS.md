@@ -20,6 +20,8 @@ Guidance for AI coding agents working in `github.com/cot-intelligence/cli`. See 
 - `change.AddLine` writes to the file of a shell. Only cot's own code may call it, with a line that it made itself (`internal/cli/command.go`). `change.Check` refuses the kind `alias`, so that no agent can get there.
 - A fix is written by an agent that read untrusted text. `change.Check` decides what is allowed; never bypass it. Test a new kind of permission rule with Claude Code itself: "Bash(git push*--force*)" misses "git -C dir push --force".
 - Try changes on a copy of a setup, with HOME pointing to it, never on the real one.
+- A guard (`internal/guard`) is code that we ship. An agent picks one by name and never writes, configures or describes it. A guard only asks or informs, never allows; says nothing when it does not understand its input; and is tried with Claude Code itself before it ships.
+- Prefer a fix that Claude Code enforces. An instruction in `CLAUDE.md` is the last resort: it is read in every session, and can be ignored.
 - Agents describe, code counts. A number that an agent wrote is never shown.
 - Commands in `internal/cli` parse flags and print. Feature logic belongs in `internal/analysis` or its own package under `internal/`, named for what it does.
 - Prefer deep packages: a small interface with a lot behind it. Add an interface type only when two things implement it.

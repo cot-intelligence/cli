@@ -16,11 +16,7 @@ var longOutput = detector{
 	subject: finding.Agent,
 	weight:  1,
 	title:   "The agent reads very long command output.",
-	fix: &finding.Fix{
-		Kind:  finding.Instruction,
-		About: "The agent keeps long output out of the conversation.",
-		Text:  "Keep command output short. Use quiet flags, or filter with grep, head or tail, and read only the part of a file you need. If all of a long output matters, write it to a file and search that.",
-	},
+	fix:     guarded("short-output"),
 	detect: func(in Input) result {
 		var found []finding.Evidence
 		chars := 0

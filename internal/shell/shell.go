@@ -67,6 +67,32 @@ func (c *Command) Has(long, short string) bool {
 	return false
 }
 
+// RunsDownload reports whether what a command fetches from another machine goes
+// straight into a shell.
+func (c *Command) RunsDownload() bool {
+	return slices.Contains([]string{"curl", "wget"}, c.Program()) && c.PipesTo != nil &&
+		IsShell(c.PipesTo.Program()) && !slices.ContainsFunc(c.Operands(), IsLocalURL)
+}
+
+// IsLocalURL reports whether an argument is a page on this machine.
+func IsLocalURL(arg string) bool {
+	return strings.Contains(arg, "://localhost") || strings.Contains(arg, "://127.0.0.1") || strings.Contains(arg, "://[::1]")
+}
+
+// WithoutHeredocs returns a command line without the text of its heredocs, which
+// is mostly a file being written.
+func WithoutHeredocs(line string) string {
+	l := lexer{src: line}
+	l.run()
+	var b strings.Builder
+	at := 0
+	for _, span := range l.bodies {
+		b.WriteString(line[at:span[0]])
+		at = span[1]
+	}
+	return b.String() + line[at:]
+}
+
 // maxDepth limits how far nested `sh -c` strings are followed.
 const maxDepth = 3
 
@@ -139,6 +165,8 @@ type lexer struct {
 	current  *Command
 	commands []*Command
 	heredocs []string
+	// bodies are where the texts of heredocs start and end.
+	bodies [][2]int
 	// skipWord discards the next word, which is a redirection target.
 	skipWord bool
 }
@@ -254,6 +282,10 @@ func (l *lexer) heredoc() {
 }
 
 func (l *lexer) skipHeredocs() {
+	if len(l.heredocs) == 0 {
+		return
+	}
+	start := l.pos
 	for _, delimiter := range l.heredocs {
 		for l.pos < len(l.src) {
 			line, _, _ := strings.Cut(l.src[l.pos:], "\n")
@@ -264,6 +296,7 @@ func (l *lexer) skipHeredocs() {
 		}
 	}
 	l.heredocs = nil
+	l.bodies = append(l.bodies, [2]int{start, l.pos})
 }
 
 func (l *lexer) endWord() {

@@ -108,6 +108,8 @@ func TestFixesAreChecked(t *testing.T) {
 		{"name that is taken", "patterns", `"kind":"command","name":"ship","text":"git push"`, "/my-ship git push"},
 		{"rules", "security", `"kind":"setting","ask":["Bash(git push*--force*)"]`, "/ ask first  Bash(git *push*--force*)"},
 		{"rules that stop everything", "agent", `"kind":"setting","deny":["Bash(*)"]`, "none"},
+		{"guard", "security", `"kind":"guard","name":"remote-script"`, "/remote-script before each shell command  cot looks for a download that goes straight into a shell"},
+		{"invented guard", "agent", `"kind":"guard","name":"rm -rf"`, "none"},
 		{"reviewed tool", "skills", `"kind":"tool","name":"rtk"`, "/rtk "},
 		{"invented tool", "skills", `"kind":"tool","name":"super-commit"`, "none"},
 		{"secret", "patterns", `"kind":"instruction","text":"login --token ghp_abcdefghijklmnopqrstuvwxyz0123456789"`, "none"},
@@ -220,6 +222,55 @@ func TestCombine(t *testing.T) {
 	}
 	if len(setAside) != 1 || setAside[0].ID != "long-output" {
 		t.Errorf("set aside = %+v", setAside)
+	}
+}
+
+// TestADangerIsNotHiddenByAnotherFix: two dangers may sound alike, but fixing one
+// must not hide that the other is still there.
+func TestADangerIsNotHiddenByAnotherFix(t *testing.T) {
+	rules := func(deny ...string) *finding.Fix { return &finding.Fix{Kind: finding.Setting, Deny: deny} }
+	guard := func(name string) *finding.Fix { return &finding.Fix{Kind: finding.Guard, Name: name} }
+	text := &finding.Fix{Kind: finding.Instruction, Text: "Never."}
+	for _, tt := range []struct {
+		name        string
+		kept, other *finding.Fix
+		want        string
+	}{
+		{"covers all of its rules", rules("a", "b"), rules("b"), "kept"},
+		{"misses one of its rules", rules("a"), rules("a", "b"), "kept other"},
+		{"same guard", guard("a"), guard("a"), "kept"},
+		{"another guard", guard("a"), guard("b"), "kept other"},
+		{"rules for a request", rules("a"), text, "kept other"},
+		{"another project", rules("a"), &finding.Fix{Kind: finding.Setting, Deny: []string{"a"}, Dir: "/w/shop"}, "kept"},
+		{"only one project", &finding.Fix{Kind: finding.Setting, Deny: []string{"a"}, Dir: "/w/shop"}, rules("a"), "kept other"},
+		{"no fix to lose", rules("a"), nil, "kept other"},
+	} {
+		ranked, _ := investigate.Verdict{Ranked: []investigate.Ranked{{ID: "kept", SameAs: []string{"other"}}}}.Apply(
+			[]finding.Finding{{ID: "kept", Security: true, Fix: tt.kept}, {ID: "other", Security: true, Fix: tt.other}})
+		if got := idList(ranked); got != tt.want {
+			t.Errorf("%s: got %s, want %s", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestAnInstructionNeverReplacesAGuard(t *testing.T) {
+	strong := &finding.Fix{Kind: finding.Guard, Name: "short-output"}
+	local := []finding.Finding{{ID: "long-output", Area: "cost", Sessions: 3, Fix: strong}}
+	for kind, want := range map[finding.FixKind]finding.FixKind{finding.Instruction: finding.Guard, finding.Tool: finding.Tool} {
+		got, _ := investigate.Combine(local, map[string]investigate.Result{
+			"cost": {Findings: []finding.Finding{{ID: "long-output", Fix: &finding.Fix{Kind: kind}}}},
+		})
+		if got[0].Fix.Kind != want {
+			t.Errorf("%s: got %s, want %s", kind, got[0].Fix.Kind, want)
+		}
+	}
+}
+
+func TestSavedQuotesAreHiddenAgain(t *testing.T) {
+	saved := []finding.Finding{{ID: "x", Evidence: []finding.Evidence{{Detail: "grep ghp_" + strings.Repeat("a1B2", 8)}}}}
+	got, _ := investigate.Combine(nil, map[string]investigate.Result{"security": {Findings: saved}})
+	if d := got[0].Evidence[0].Detail; d != "grep [hidden]" {
+		t.Errorf("got %q", d)
 	}
 }
 

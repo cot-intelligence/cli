@@ -79,6 +79,7 @@ const (
 	Command     FixKind = "command"     // a slash command
 	Skill       FixKind = "skill"       // a new or tailored skill
 	Setting     FixKind = "setting"     // permission rules that block or ask
+	Guard       FixKind = "guard"       // a protection that comes with cot
 	CleanUp     FixKind = "clean-up"    // skills to keep out of the way
 	Alias       FixKind = "alias"       // a line for the shell, which only cot itself comes up with
 	Tool        FixKind = "tool"        // a reviewed community tool
@@ -92,7 +93,7 @@ type Fix struct {
 	About string `json:"about"`
 	// Dir is the project it belongs in. It is empty for all projects.
 	Dir string `json:"dir,omitempty"`
-	// Name is the name of a command, skill or tool.
+	// Name is the name of a command, skill, guard or tool.
 	Name string `json:"name,omitempty"`
 	// Text is what an instruction, command or skill says.
 	Text string `json:"text,omitempty"`
@@ -128,4 +129,32 @@ func Find(findings []Finding, id string) *Finding {
 		return nil
 	}
 	return &findings[i]
+}
+
+// Stronger returns the fix that does more, given an agent's own and the one of
+// the local check it is about. An instruction is only a request, so it never
+// takes the place of something that Claude Code enforces.
+func Stronger(own, local *Fix) *Fix {
+	if own == nil || local != nil && own.Kind == Instruction && (local.Kind == Guard || local.Kind == Setting) {
+		return local
+	}
+	return own
+}
+
+// Covers reports whether a fix does everything that another would, so that the
+// other is not needed any more. In doubt it does not.
+func (f *Fix) Covers(other *Fix) bool {
+	if f == nil || other == nil || f.Kind != other.Kind || f.Dir != "" && f.Dir != other.Dir {
+		return false
+	}
+	switch f.Kind {
+	case Guard:
+		return f.Name == other.Name
+	case Setting:
+		// What is never allowed does not need a question first.
+		strict := slices.Concat(f.Deny, f.Ask)
+		return !slices.ContainsFunc(other.Deny, func(r string) bool { return !slices.Contains(f.Deny, r) }) &&
+			!slices.ContainsFunc(other.Ask, func(r string) bool { return !slices.Contains(strict, r) })
+	}
+	return f.Text != "" && f.Text == other.Text
 }

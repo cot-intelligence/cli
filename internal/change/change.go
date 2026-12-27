@@ -25,6 +25,8 @@ var ErrChanged = errors.New("it was edited since, so cot leaves it alone")
 type Setup struct {
 	// ConfigDir is usually ~/.claude.
 	ConfigDir string
+	// Program is the full path of cot, which a guard needs.
+	Program string
 }
 
 // Receipt says what was done, so that it can be undone.
@@ -56,7 +58,7 @@ func (s Setup) Path(fix finding.Fix) string {
 		return filepath.Join(dir, "commands", fix.Name+".md")
 	case finding.Skill:
 		return filepath.Join(dir, "skills", fix.Name, "SKILL.md")
-	case finding.Setting, finding.CleanUp:
+	case finding.Setting, finding.CleanUp, finding.Guard:
 		return filepath.Join(dir, settings)
 	}
 	return ""
@@ -94,8 +96,8 @@ func (s Setup) Apply(id string, fix finding.Fix) (Receipt, error) {
 
 	var text string
 	switch fix.Kind {
-	case finding.Setting, finding.CleanUp:
-		added, updated, err := addSettings(string(old), fix)
+	case finding.Setting, finding.CleanUp, finding.Guard:
+		added, updated, err := addSettings(string(old), fix, s.Program)
 		if err != nil {
 			return Receipt{}, fmt.Errorf("%s: %w", r.Path, err)
 		}

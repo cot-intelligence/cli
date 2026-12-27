@@ -14,11 +14,7 @@ var overlongSession = detector{
 	subject: finding.You,
 	weight:  3,
 	title:   "You keep going in one session until it no longer fits.",
-	fix: &finding.Fix{
-		Kind:  finding.Instruction,
-		About: "The agent tells you when it is time for a new session.",
-		Text:  "When I start a task that has nothing to do with the current one in a long conversation, say in one line that a new session would work better. Offer a short handover note that I can paste there.",
-	},
+	fix:     guarded("long-session"),
 	detect: func(in Input) result {
 		var found []finding.Evidence
 		dropped := 0

@@ -65,3 +65,16 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestWithoutHeredocs(t *testing.T) {
+	for line, want := range map[string]string{
+		"cat <<'EOF' > f\nbody\nEOF\necho ok": "cat <<'EOF' > f\necho ok",
+		"a <<X <<-Y\n1\nX\n2\n\tY\nb":         "a <<X <<-Y\nb",
+		"a <<X\nno end":                       "a <<X\n",
+		"a\nb":                                "a\nb",
+	} {
+		if got := WithoutHeredocs(line); got != want {
+			t.Errorf("%q became %q, want %q", line, got, want)
+		}
+	}
+}

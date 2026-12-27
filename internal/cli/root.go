@@ -86,6 +86,6 @@ cot show long-output --since 7d`,
 	cmd.MarkFlagsMutuallyExclusive("project", "global")
 	cmd.MarkFlagsMutuallyExclusive("ai", "no-ai")
 	cmd.MarkFlagsMutuallyExclusive("fresh", "no-ai")
-	cmd.AddCommand(newShowCmd(a, opts), newDismissCmd(a, opts), newDoctorCmd(a, opts), newVersionCmd(), newToolsCmd(a, opts))
+	cmd.AddCommand(newShowCmd(a, opts), newDismissCmd(a, opts), newDoctorCmd(a, opts), newVersionCmd(), newToolsCmd(a, opts), newGuardCmd(a))
 	return cmd
 }

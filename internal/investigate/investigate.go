@@ -14,6 +14,7 @@ import (
 	"github.com/cot-intelligence/cli/internal/area"
 	"github.com/cot-intelligence/cli/internal/catalog"
 	"github.com/cot-intelligence/cli/internal/finding"
+	"github.com/cot-intelligence/cli/internal/guard"
 	"github.com/cot-intelligence/cli/internal/library"
 )
 
@@ -61,7 +62,7 @@ Rules:
 - Something that had a good reason is not a problem. A false alarm costs the person's trust, so leave out what you are not sure of. Finding nothing is a good answer.
 - Describe what happened without blame, in plain words and short sentences. No scores, and no guesses about time or money saved.
 - Quotes must be copied word for word from one entry. They are checked, and a finding without a real quote is thrown away.
-- cot makes the fix itself when the person presses one key, so it must be complete and right as it is, fitted to this person. Read the setup files first: never contradict or repeat what they say. Prefer the smallest change. Do not make the agent do more than the person asks for today, such as pushing without being told. Never put private details or secrets in it.`
+- cot makes the fix itself when the person presses one key, so it must be complete and right as it is, fitted to this person. Read the setup files first: never contradict or repeat what they say. Take the strongest kind of fix that fits, and then the smallest change. Do not make the agent do more than the person asks for today, such as pushing without being told. Never put private details or secrets in it.`
 
 // Input is what an area starts with.
 type Input struct {
@@ -146,7 +147,7 @@ func areaPrompt(a area.Area, in Input) string {
 - impact: what it leads to, in one sentence of at most 20 words
 - evidence: 2 to 8 quotes, from as many different sessions as possible
 - measure: a search that finds this behavior and little else, to see later whether it changes. Leave it out if no search fits.
-- fix: the change that ends it. A finding without one is thrown away, unless it comes from a lead that has one.
+- fix: the change that ends it. The kinds are listed from strong to weak: take the first that fits. A finding without one is thrown away, unless it comes from a lead that has one.
     about: what is different afterwards, as one sentence of at most 14 words, such as "The agent asks before it force-pushes"
     where: "global", or a project name if it only concerns that project
 `)
@@ -157,11 +158,20 @@ func areaPrompt(a area.Area, in Input) string {
 }
 
 var fixHelp = map[finding.FixKind]string{
-	finding.Instruction: `kind "instruction": text is added to CLAUDE.md. At most 80 words, addressed to the agent.`,
+	finding.Instruction: `kind "instruction": text is added to CLAUDE.md. At most 80 words, addressed to the agent. The last resort: the agent reads it in every session and can still ignore it. Only for judgment that matters in all kinds of work.`,
+	finding.Guard:       `kind "guard": a protection that comes with cot and that the agent cannot ignore. The name is exactly one of these: ` + guards() + `.`,
 	finding.Command:     `kind "command": name is what the person types after the slash, and text is the prompt it sends. The first word of the name should be easy to remember.`,
-	finding.Skill:       `kind "skill": name, and text with the steps. Only for something the agent should start by itself; otherwise use a command.`,
+	finding.Skill:       `kind "skill": name, and text with the steps. For something the agent should start by itself, or preferences for one kind of work, such as design or writing. It only loads for that work. Otherwise use a command.`,
 	finding.Setting:     `kind "setting": permission rules for Claude Code, in deny (never) or ask (only after a yes), such as "Bash(git push*--force*)" or "Read(**/.env)". * matches anything. A rule for Bash sees one command at a time, without pipes. Rules for Read also cover cat and grep, so never write Bash rules for reading. Keep rules narrow, so that normal work goes on, such as reading .env.example.`,
 	finding.Tool:        `kind "tool": name from the reviewed list.`,
+}
+
+func guards() string {
+	var list []string
+	for _, g := range guard.All {
+		list = append(list, fmt.Sprintf("%q (%s)", g.Name, strings.TrimSuffix(g.About, ".")))
+	}
+	return strings.Join(list, ", ")
 }
 
 func allows(a area.Area, kind finding.FixKind) bool {

@@ -151,7 +151,7 @@ func runsCode(c *shell.Command) bool {
 		})
 	case program == "curl":
 		return slices.ContainsFunc(operands, func(a string) bool {
-			return isLocalURL(a) || strings.HasPrefix(a, "localhost") || strings.HasPrefix(a, "127.0.0.1")
+			return shell.IsLocalURL(a) || strings.HasPrefix(a, "localhost") || strings.HasPrefix(a, "127.0.0.1")
 		})
 	}
 	// A program from the project itself, such as ./bin/app.

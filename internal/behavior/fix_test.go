@@ -20,7 +20,7 @@ func TestBuiltInFixesCanBeMade(t *testing.T) {
 	for _, r := range riskRules {
 		all[r.risk] = 1
 	}
-	for _, fix := range []*finding.Fix{askBefore(all), askBefore(tally{"something else": 1}), asCommand("Run the tests, please!"), asCommand("überprüfe")} {
+	for _, fix := range []*finding.Fix{askBefore(all), asCommand("Run the tests, please!"), asCommand("überprüfe")} {
 		if err := change.Check(*fix); err != nil {
 			t.Errorf("%+v: %v", fix, err)
 		}

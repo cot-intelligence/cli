@@ -39,7 +39,9 @@ func (a *app) openScreen(ctx context.Context, out io.Writer, r *analysis.Report,
 	})
 }
 
-func (a *app) setup() change.Setup { return change.Setup{ConfigDir: a.machine.ClaudeDir} }
+func (a *app) setup() change.Setup {
+	return change.Setup{ConfigDir: a.machine.ClaudeDir, Program: installedAt()}
+}
 
 // place names the file that a fix changes, as short as it is clear.
 func (a *app) place(fix finding.Fix) string {

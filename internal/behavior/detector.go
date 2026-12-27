@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cot-intelligence/cli/internal/finding"
+	"github.com/cot-intelligence/cli/internal/guard"
 	"github.com/cot-intelligence/cli/internal/session"
 	"github.com/cot-intelligence/cli/internal/shell"
 	"github.com/cot-intelligence/cli/internal/text"
@@ -39,7 +40,7 @@ type result struct {
 }
 
 var detectors = []detector{
-	secretRead, riskyCommand,
+	secretRead, secretTyped, riskyCommand, remoteScript,
 	repeatedFailure, uncheckedEdits, longOutput,
 	goAhead, repeatedRequest, overlongSession, unusedSkills,
 }
@@ -56,6 +57,10 @@ func eachCall(in Input, visit func(*session.Session, session.Event)) {
 			}
 		}
 	}
+}
+
+func guarded(name string) *finding.Fix {
+	return &finding.Fix{Kind: finding.Guard, Name: name, About: guard.Find(name).About}
 }
 
 // tally adds up what a finding is made of.

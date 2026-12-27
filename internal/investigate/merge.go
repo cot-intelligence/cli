@@ -90,11 +90,17 @@ func Combine(local []finding.Finding, results map[string]Result) (findings []fin
 				// The numbers may be newer than the investigation.
 				f.Sessions, f.Count, f.Causes, f.Security = lead.Sessions, lead.Count, lead.Causes, lead.Security
 				f.Counted = true
-				if f.Fix == nil || f.Fix.Kind == finding.CleanUp {
+				f.Fix = finding.Stronger(f.Fix, lead.Fix)
+				if f.Fix != nil && f.Fix.Kind == finding.CleanUp {
 					f.Fix = lead.Fix
 				}
 			}
 			f.Impact = withoutNumbers(f.Impact)
+			// A saved quote may be from before cot knew this kind of secret.
+			f.Evidence = slices.Clone(f.Evidence)
+			for i := range f.Evidence {
+				f.Evidence[i].Detail = redact.Text(f.Evidence[i].Detail)
+			}
 			findings = append(findings, f)
 		}
 		for _, x := range r.Rejected {
@@ -115,7 +121,7 @@ func Combine(local []finding.Finding, results map[string]Result) (findings []fin
 }
 
 // Apply orders findings by a verdict. Security findings come first, and stay
-// unless another security finding says the same.
+// unless the fix of another security finding covers theirs.
 // What a local check counted is only left out when another finding says the same.
 // Findings the verdict does not mention follow at the end, so none is lost
 // without a reason.
@@ -126,6 +132,11 @@ func (v Verdict) Apply(findings []finding.Finding) (ranked []finding.Finding, se
 		f := finding.Find(findings, id)
 		return f != nil && f.Security
 	}
+	// A danger may only go if what stays also takes care of it.
+	covered := func(id, by string) bool {
+		f, kept := finding.Find(findings, id), finding.Find(findings, by)
+		return f == nil || !f.Security || kept != nil && kept.Security && kept.Fix.Covers(f.Fix)
+	}
 	for i, r := range v.Ranked {
 		if _, seen := place[r.ID]; !seen {
 			place[r.ID] = i
@@ -133,7 +144,7 @@ func (v Verdict) Apply(findings []finding.Finding) (ranked []finding.Finding, se
 	}
 	for _, r := range v.Ranked {
 		for _, same := range r.SameAs {
-			if _, own := place[same]; !own && (!security(same) || security(r.ID)) && hasID(findings, r.ID) {
+			if _, own := place[same]; !own && covered(same, r.ID) && hasID(findings, r.ID) {
 				gone[same] = true
 			}
 		}

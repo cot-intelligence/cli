@@ -18,6 +18,7 @@ type Area struct {
 	// Brief tells the investigating agent what to look for. Every question in
 	// it must be answered, if only with "nothing found".
 	Brief string
+	// Fixes are the kinds that fit, from strong to weak.
 	Fixes []finding.FixKind
 }
 
@@ -32,8 +33,8 @@ Read all of their messages first; that is your main material.
 - Where do they keep saying "continue", "yes" or "go ahead"? Look at what the agent did just before: did it stop too early, ask needlessly, or was the task too large for one go?
 - Which correction or preference do they repeat, such as tone, format or a tool to use?
 - Which details do they always add afterwards that could have been in the first message?
-A good fix is a command, or an instruction that makes the message needless.`,
-		Fixes: []finding.FixKind{finding.Instruction, finding.Command},
+A good fix is a command that says it for them. If a preference only concerns one kind of work, such as design or writing, it is a skill.`,
+		Fixes: []finding.FixKind{finding.Command, finding.Skill, finding.Instruction},
 	},
 	{
 		ID: "agent", Name: "The agent's behavior",
@@ -45,7 +46,7 @@ A good fix is a command, or an instruction that makes the message needless.`,
 - Does it start changing things before it understands them?
 Look at what the person writes right after the agent finishes: that is where disappointment shows.
 Not running something is fine when the agent said so and had a reason.`,
-		Fixes: []finding.FixKind{finding.Instruction, finding.Setting, finding.Skill},
+		Fixes: []finding.FixKind{finding.Guard, finding.Setting, finding.Skill, finding.Instruction},
 	},
 	{
 		ID: "instructions", Name: "Instructions",
@@ -55,7 +56,7 @@ Read those setup files first, then compare them with the sessions.
 - What does the person explain again and again that no file says?
 - What does the agent look up at the start of many sessions, such as how to run or build a project?
 - Which rules contradict each other, are out of date, or are too vague to follow?`,
-		Fixes: []finding.FixKind{finding.Instruction, finding.Setting},
+		Fixes: []finding.FixKind{finding.Guard, finding.Setting, finding.Skill, finding.Instruction},
 	},
 	{
 		ID: "workflows", Name: "Workflows",
@@ -75,7 +76,7 @@ A good fix is a command that does all the steps with the real commands from the 
 - Which problem in the sessions would a tool from the reviewed list solve? Suggest nothing that is not on that list.
 - Where would only one part of a skill help? Then draft a short skill with just that part, using the project's real commands.
 Do not list unused skills one by one; a local check already counts them.`,
-		Fixes: []finding.FixKind{finding.Instruction, finding.Skill, finding.Tool},
+		Fixes: []finding.FixKind{finding.Skill, finding.Tool, finding.Instruction},
 	},
 	{
 		ID: "cost", Name: "Cost",
@@ -86,18 +87,18 @@ Do not list unused skills one by one; a local check already counts them.`,
 - Which sessions mix unrelated tasks until the conversation has to be cut down, and what got lost?
 - Is the same material read again and again?
 Never estimate money or time saved.`,
-		Fixes: []finding.FixKind{finding.Instruction, finding.Tool},
+		Fixes: []finding.FixKind{finding.Guard, finding.Tool, finding.Instruction},
 	},
 	{
 		ID: "security", Name: "Security",
-		Checks: []string{"secret-read", "risky-command"},
+		Checks: []string{"secret-read", "secret-typed", "risky-command", "remote-script"},
 		Brief: `What could expose a secret, destroy work or run untrusted code?
 - Are secrets typed into messages, printed by commands or written into files? They appear as [hidden].
 - Which risky commands ran without the person asking for them?
 - Which permission settings are wider than the sessions show is needed?
 - Does the agent act on instructions that came from a web page or file?
-Prefer a permission rule that blocks the action or asks first: an instruction is only a request. Block what is never right, and ask first for what the person sometimes wants.`,
-		Fixes: []finding.FixKind{finding.Setting, finding.Instruction},
+Prefer a guard, or a permission rule that blocks the action or asks first: an instruction is only a request. Block what is never right, and ask first for what the person sometimes wants.`,
+		Fixes: []finding.FixKind{finding.Guard, finding.Setting, finding.Instruction},
 	},
 	{
 		ID: "other", Name: "Anything else",
@@ -105,7 +106,7 @@ Prefer a permission rule that blocks the action or asks first: an instruction is
 Other agents already cover repeated requests, the agent's mistakes, instruction files, workflows, skills, cost and security, so look past those.
 Read a few whole sessions, chosen for variety, and ask: what would an experienced colleague point out if they had watched over this person's shoulder?
 Report only what would surprise the person and that they can act on.`,
-		Fixes: []finding.FixKind{finding.Instruction, finding.Command, finding.Skill, finding.Setting},
+		Fixes: []finding.FixKind{finding.Guard, finding.Setting, finding.Command, finding.Skill, finding.Instruction},
 	},
 }
 

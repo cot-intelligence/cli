@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cot-intelligence/cli/internal/guard"
 	"github.com/cot-intelligence/cli/internal/text"
 )
 
@@ -32,6 +33,9 @@ func (f Fix) Lines() []string {
 	}
 	for _, rule := range f.Ask {
 		lines = append(lines, "ask first  "+rule)
+	}
+	if g := guard.Find(f.Name); f.Kind == Guard && g != nil {
+		lines = append(lines, g.When+"  "+g.Does)
 	}
 	if len(f.Hide) > 0 {
 		lines = append(lines, strings.Join(f.Hide, ", "))

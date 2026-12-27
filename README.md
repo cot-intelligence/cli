@@ -89,10 +89,10 @@ Fixes stay when you remove `cot`, so first undo any you no longer want. What it 
 
 | | For example | The fix |
 |---|---|---|
-| **Security** | The agent force-pushes without being asked, or opens your `.env` | A permission rule that blocks it, or asks you first |
+| **Security** | The agent force-pushes without being asked, or opens your `.env` | A permission rule or a guard that blocks it, or asks you first |
 | **Your habits** | You type "commit and push" after every change | A slash command that does it |
 | **The agent's habits** | It says "fixed" without trying it | A rule in `CLAUDE.md` |
-| **Cost** | It prints whole files, or one session runs for days | A rule that keeps output and sessions short |
+| **Cost** | It prints whole files, or one session runs for days | A limit on output, and a reminder to start a new session |
 | **Clutter** | Hundreds of skills you never use | Hides them from the agent. You can still call them by name |
 
 It looks at the last 30 days. These are patterns, not proof: press `w` to see where each one happened, and `x` if it is not useful to you.
@@ -104,9 +104,20 @@ It looks at the last 30 days. These are patterns, not proof: press `w` to see wh
 3. **`cot` checks their work.** A finding needs quotes that really exist, and a fix that is safe to make.
 4. **It remembers.** Next time it opens with what it knows, and only investigates again when there is enough new to see.
 
-A fix only ever adds something. It never loosens a permission, never adds a hook, and leaves a file alone if it does not understand it. Community tools are the exception: Enter opens their page, and you decide.
+A fix only ever adds something. It never loosens a permission, and leaves a file alone if it does not understand it. Community tools are the exception: Enter opens their page, and you decide.
 
-Permission rules are enforced by Claude Code. Rules in `CLAUDE.md` are requests, which the agent can still ignore. Both apply from your next session.
+Permission rules and guards are enforced by Claude Code. Rules in `CLAUDE.md` are requests, which the agent can still ignore, so `cot` only uses them when nothing stronger fits. All of them apply from your next session.
+
+Guards come with `cot`. Agents can suggest one by name, but never write or change one:
+
+| Guard | What it does |
+|---|---|
+| `remote-script` | Asks you before a download goes straight into a shell |
+| `secret-in-command` | Asks you before a command runs with a key or token in it |
+| `long-session` | After a conversation is cut down, has the agent suggest a new session for a new task |
+| `short-output` | Limits command output to 10,000 characters. The rest goes to a file that the agent can search |
+
+The first three are hooks in Claude Code's settings that run `cot` for a moment. They send nothing, and do nothing once `cot` is removed. They catch common cases, not every trick, so they do not replace care.
 
 ## Privacy
 
@@ -159,7 +170,9 @@ Outside a terminal, `cot` prints a short list. `cot show <name>` prints one find
 | Name | Habit |
 |---|---|
 | `secret-read` | The agent opens files that usually hold secrets |
-| `risky-command` | The agent runs commands that can destroy work or run unknown code |
+| `secret-typed` | The agent types keys or tokens into commands |
+| `risky-command` | The agent runs commands that can destroy work |
+| `remote-script` | The agent runs scripts straight from the internet |
 | `repeated-failure` | The agent repeats a failing step without changing anything |
 | `unchecked-edits` | The agent changes code and stops without checking it |
 | `long-output` | The agent reads very long command output |

@@ -11,6 +11,7 @@ import (
 	"github.com/tidwall/sjson"
 
 	"github.com/cot-intelligence/cli/internal/finding"
+	"github.com/cot-intelligence/cli/internal/guard"
 )
 
 // Settings is what a change added to a settings file.
@@ -19,6 +20,9 @@ type Settings struct {
 	Ask  []string `json:"ask,omitempty"`
 	// Hide are skills that only load when their name is typed.
 	Hide []string `json:"hide,omitempty"`
+	// Hook and OutputLimit are what a guard added.
+	Hook        *Hook `json:"hook,omitempty"`
+	OutputLimit int   `json:"output_limit,omitempty"`
 }
 
 const (
@@ -30,13 +34,16 @@ const (
 
 // addSettings adds what is missing, and returns only that. Editing the text
 // keeps the order of keys and everything cot does not know about.
-func addSettings(text string, fix finding.Fix) (Settings, string, error) {
+func addSettings(text string, fix finding.Fix, program string) (Settings, string, error) {
 	var added Settings
 	if strings.TrimSpace(text) == "" {
 		text = "{}\n"
 	}
 	if !json.Valid([]byte(text)) || !gjson.Parse(text).IsObject() {
 		return added, "", errors.New("it is not valid JSON, so cot leaves it alone")
+	}
+	if g := guard.Find(fix.Name); fix.Kind == finding.Guard && g != nil {
+		return addGuard(text, g, program)
 	}
 	e := editor{text: text}
 	for _, l := range []struct {
@@ -77,7 +84,7 @@ func addSettings(text string, fix finding.Fix) (Settings, string, error) {
 		return added, "", e.err
 	}
 	if len(added.Deny)+len(added.Ask)+len(added.Hide) == 0 {
-		return added, "", errors.New("it is set already")
+		return added, "", errSet
 	}
 	return added, tidy(text, e.text), nil
 }
@@ -119,6 +126,7 @@ func removeSettings(text string, added Settings) (string, error) {
 			e.set(skillModes, modes)
 		}
 	}
+	e.removeGuard(added)
 	return tidy(text, e.text), e.err
 }
 

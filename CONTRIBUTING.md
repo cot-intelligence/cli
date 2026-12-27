@@ -22,6 +22,7 @@ cmd/cot/              entry point: signals and exit code only
 internal/cli/         commands: flags in, output out
 internal/browse/      the screen: one look, one key
 internal/change/      makes a fix in the person's setup, and undoes it
+internal/guard/       protections that come with cot, such as hooks
 internal/analysis/    what cot does, from reading to report
 internal/area/        what to look for, one entry per area
 internal/investigate/ gives areas to agents, checks and compares their answers
