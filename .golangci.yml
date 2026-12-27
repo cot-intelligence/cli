@@ -13,6 +13,11 @@ linters:
   exclusions:
     presets:
       - std-error-handling
+    rules:
+      # cot runs as the person who owns the files, and opening the paths they
+      # keep their sessions and skills in is its job.
+      - linters: [gosec]
+        text: G304|G703
 
 formatters:
   enable:

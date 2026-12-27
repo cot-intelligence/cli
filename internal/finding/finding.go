@@ -1,0 +1,130 @@
+// Package finding is what cot reports, whether a local check or an
+// investigating agent found it.
+package finding
+
+import (
+	"slices"
+	"time"
+)
+
+// Subject says whose behavior a finding is about.
+type Subject string
+
+// The subjects of a finding.
+const (
+	You   Subject = "you"
+	Agent Subject = "agent"
+)
+
+// Finding is something worth changing. Parts of it quote sessions, with secrets
+// already hidden, so it is safe to show.
+type Finding struct {
+	// ID is a short name that stays the same between runs.
+	ID string `json:"id"`
+	// Area is the ID of the area it belongs to.
+	Area     string  `json:"area"`
+	Subject  Subject `json:"subject"`
+	Security bool    `json:"security"`
+	// Title says what happens, and Impact what it leads to.
+	Title    string     `json:"title"`
+	Impact   string     `json:"impact"`
+	Sessions int        `json:"sessions"`
+	Count    int        `json:"count"`
+	Causes   Breakdown  `json:"causes"`
+	Evidence []Evidence `json:"evidence"`
+	// Counted is set when a local check counted every case. Otherwise Sessions is
+	// only as many as an agent gave examples of.
+	Counted bool `json:"counted"`
+	// Investigated is set when an agent looked into it.
+	Investigated bool `json:"investigated"`
+	// Fix is a change that is ready to use.
+	Fix *Fix `json:"fix,omitempty"`
+	// Measure finds this behavior again, to see whether it changes.
+	Measure *Measure `json:"measure,omitempty"`
+	Trend   *Trend   `json:"trend,omitempty"`
+	// Fixed is set once cot has made the fix, and SeenSince counts how often it
+	// was seen after that.
+	Fixed     time.Time `json:"fixed,omitzero"`
+	SeenSince int       `json:"seen_since,omitempty"`
+}
+
+// Evidence is one place something was seen.
+type Evidence struct {
+	SessionID string    `json:"session_id,omitempty"`
+	Path      string    `json:"path,omitempty"`
+	Dir       string    `json:"dir,omitempty"`
+	Time      time.Time `json:"time,omitzero"`
+	Detail    string    `json:"detail"`
+}
+
+// Share is one cause's part of a finding, such as a command or a project.
+type Share struct {
+	Label string `json:"label"`
+	Value int    `json:"value"`
+}
+
+// Breakdown says what a finding is made of, largest first.
+type Breakdown struct {
+	// Unit is what the values count, in the singular, such as "token".
+	Unit   string  `json:"unit"`
+	Shares []Share `json:"shares"`
+}
+
+// FixKind is a way to change a behavior.
+type FixKind string
+
+// The kinds of fix. cot makes all of them itself, except for the last two.
+const (
+	Instruction FixKind = "instruction" // a rule in CLAUDE.md or AGENTS.md
+	Command     FixKind = "command"     // a slash command
+	Skill       FixKind = "skill"       // a new or tailored skill
+	Setting     FixKind = "setting"     // permission rules that block or ask
+	CleanUp     FixKind = "clean-up"    // skills to keep out of the way
+	Tool        FixKind = "tool"        // a reviewed community tool
+	Manual      FixKind = "manual"      // something only the person can do
+)
+
+// Fix is a change that is ready to be made.
+type Fix struct {
+	Kind FixKind `json:"kind"`
+	// About says in one sentence what is different afterwards.
+	About string `json:"about"`
+	// Dir is the project it belongs in. It is empty for all projects.
+	Dir string `json:"dir,omitempty"`
+	// Name is the name of a command, skill or tool.
+	Name string `json:"name,omitempty"`
+	// Text is what an instruction, command or skill says.
+	Text string `json:"text,omitempty"`
+	// Deny and Ask are permission rules: never, and only after a yes.
+	Deny []string `json:"deny,omitempty"`
+	Ask  []string `json:"ask,omitempty"`
+	// Hide are skills that should only load when their name is typed.
+	Hide []string `json:"hide,omitempty"`
+	// URL is where a tool comes from.
+	URL string `json:"url,omitempty"`
+}
+
+// Measure describes how to find a behavior by searching.
+type Measure struct {
+	// Pattern is a regular expression that ignores case.
+	Pattern string `json:"pattern"`
+	// In is the kind of entry to search, as in library.Where.
+	In string `json:"in"`
+}
+
+// Trend compares how common a finding is with an earlier run.
+type Trend struct {
+	Since time.Time `json:"since"`
+	// Before and Now are the percentage of sessions it was seen in.
+	Before int `json:"before"`
+	Now    int `json:"now"`
+}
+
+// Find returns the finding with an ID, or nil.
+func Find(findings []Finding, id string) *Finding {
+	i := slices.IndexFunc(findings, func(f Finding) bool { return f.ID == id })
+	if i < 0 {
+		return nil
+	}
+	return &findings[i]
+}

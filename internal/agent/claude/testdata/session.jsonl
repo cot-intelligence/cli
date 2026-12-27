@@ -1,0 +1,18 @@
+{"type":"queue-operation","sessionId":"s1","timestamp":"2026-01-01T09:00:00Z"}
+{"type":"user","uuid":"u1","cwd":"/work/app","timestamp":"2026-01-01T10:00:00Z","origin":{"kind":"human"},"message":{"role":"user","content":"<system-reminder>context</system-reminder>\nFix the login bug"}}
+{"type":"user","uuid":"u2","isMeta":true,"cwd":"/work/app","timestamp":"2026-01-01T10:00:01Z","message":{"role":"user","content":"added by the app"}}
+{"type":"assistant","uuid":"a1","cwd":"/work/app","timestamp":"2026-01-01T10:00:02Z","message":{"role":"assistant","content":[{"type":"text","text":"Looking."},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"go test ./...","description":"first"}}]}}
+{"type":"user","uuid":"u3","cwd":"/work/app","timestamp":"2026-01-01T10:00:03Z","toolUseResult":"Error: 1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"Exit code 1"}]}}
+{"type":"assistant","uuid":"a2","cwd":"/work/app","timestamp":"2026-01-01T10:00:04Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"go test ./...","description":"second"}}]}}
+{"type":"user","uuid":"u4","cwd":"/work/app","timestamp":"2026-01-01T10:00:05Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","is_error":true,"content":"The user doesn't want to proceed with this tool use."}]}}
+{"type":"attachment","uuid":"q1","cwd":"/work/app","timestamp":"2026-01-01T10:00:06Z","attachment":{"type":"queued_command","commandMode":"prompt","origin":{"kind":"human"},"prompt":[{"type":"text","text":"also update the docs"}]}}
+{"type":"attachment","uuid":"q2","cwd":"/work/app","timestamp":"2026-01-01T10:00:07Z","attachment":{"type":"queued_command","commandMode":"task-notification","origin":{"kind":"task-notification"},"prompt":"done"}}
+{"type":"assistant","uuid":"a3","cwd":"/work/app","timestamp":"2026-01-01T10:00:08Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t3","name":"Bash","input":{"command":"sed -i s/a/b/ x.go"}}]}}
+{"type":"user","uuid":"u5","cwd":"/work/app","timestamp":"2026-01-01T10:00:09Z","toolUseResult":{"stdout":"","bashEditDiff":{"changedFiles":["/work/app/x.go"]}},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t3","content":[{"type":"text","text":"héllo"}]}]}}
+{"type":"system","subtype":"compact_boundary","uuid":"c1","cwd":"/work/app","timestamp":"2026-01-01T10:00:10Z","compactMetadata":{"trigger":"auto","preTokens":1000,"postTokens":100}}
+{"type":"system","subtype":"compact_boundary","uuid":"c2","cwd":"/work/app","timestamp":"2026-01-01T10:00:11Z","compactMetadata":{"trigger":"manual","preTokens":1000,"postTokens":100}}
+{"type":"user","uuid":"u6","cwd":"/other","timestamp":"2026-01-01T10:00:12Z","message":{"role":"user","content":"<command-message>review</command-message>\n<command-name>/review</command-name>"}}
+{"type":"user","uuid":"u7","cwd":"/work/app","timestamp":"2026-01-01T10:00:13Z","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}
+{"type":"user","uuid":"u8","cwd":"/work/app","timestamp":"2026-01-01T10:00:14Z","message":{"role":"user","content":"<side-sessions-event>none</side-sessions-event>"}}
+{"type":"user", broken
+{"type":"assistant","uuid":"a4","message":{"content":[{"type":"te

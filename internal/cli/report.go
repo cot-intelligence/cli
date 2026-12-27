@@ -1,0 +1,124 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/cot-intelligence/cli/internal/analysis"
+	"github.com/cot-intelligence/cli/internal/area"
+	"github.com/cot-intelligence/cli/internal/text"
+	"github.com/cot-intelligence/cli/internal/ui"
+)
+
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
+// writeReport lists the findings where nobody can browse them, such as in a
+// script. The flags are repeated in the suggested command, so that it looks at
+// the same sessions.
+func writeReport(w io.Writer, r *analysis.Report, flags, note string) error {
+	page := ui.NewScreen(w)
+	page.Header(scopeName(r), extent(r))
+	c := page.Plain()
+	switch {
+	case r.Sessions == 0:
+		writeNoSessions(page, r)
+	case len(r.Findings) == 0:
+		c.Title("Nothing to change right now.")
+	default:
+		var rows [][2]string
+		for _, f := range r.Findings {
+			rows = append(rows, [2]string{f.ID, f.Title})
+		}
+		c.Rows(rows)
+		page.Space()
+		c.Command("See one:", program()+" show <name>"+flags)
+	}
+	for _, s := range []string{failures(r), note, unreadable(r)} {
+		if s != "" {
+			page.Space()
+			c.Dim(s)
+		}
+	}
+	return page.Flush()
+}
+
+// program is how to start this cot. The full app's command has the same name,
+// so a plain "cot" may be a different program.
+func program() string {
+	self, err := os.Executable()
+	if err != nil {
+		return "cot"
+	}
+	if first, err := exec.LookPath("cot"); err == nil && sameFile(first, self) {
+		return "cot"
+	}
+	return shellQuote(self)
+}
+
+func sameFile(a, b string) bool {
+	first, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	second, err := os.Stat(b)
+	return err == nil && os.SameFile(first, second)
+}
+
+// failures names the areas that agents could not investigate.
+func failures(r *analysis.Report) string {
+	var failed []string
+	for _, a := range r.Areas {
+		if a.Error != "" {
+			failed = append(failed, fmt.Sprintf("%s (%s)", area.Name(a.ID), a.Error))
+		}
+	}
+	if len(failed) == 0 {
+		return ""
+	}
+	return "Not investigated this time: " + strings.Join(failed, "; ") + "."
+}
+
+func writeNoSessions(page *ui.Screen, r *analysis.Report) {
+	c := page.Plain()
+	c.Title("No Claude Code sessions here yet.")
+	if r.Project != "" {
+		c.Dim("Look at every project, or further back:")
+		c.Space()
+		c.Command("", program()+" --global")
+		c.Command("", program()+" --since 90d")
+		return
+	}
+	c.Dim("Look further back, or check where cot looks:")
+	c.Space()
+	c.Command("", program()+" --since 90d")
+	c.Command("", program()+" doctor")
+}
+
+func unreadable(r *analysis.Report) string {
+	if r.UnreadableFiles == 0 && r.UnreadableLines == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Left out: %s and %s that could not be read. The doctor command has details.",
+		text.Count(r.UnreadableFiles, "file"), text.Count(r.UnreadableLines, "line"))
+}
+
+func scopeName(r *analysis.Report) string {
+	if r.Project == "" {
+		return "All projects"
+	}
+	return filepath.Base(r.Project)
+}
+
+func extent(r *analysis.Report) string {
+	return fmt.Sprintf("%s, last %s", text.Count(r.Sessions, "session"), text.Count(r.Days, "day"))
+}

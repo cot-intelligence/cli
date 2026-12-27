@@ -1,0 +1,111 @@
+package change
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/cot-intelligence/cli/internal/finding"
+	"github.com/cot-intelligence/cli/internal/redact"
+)
+
+const (
+	// maxInstruction keeps an instruction short enough to be read before it is
+	// accepted, and to be followed by the agent.
+	maxInstruction = 600
+	maxDocument    = 3000
+	maxRules       = 12
+)
+
+var (
+	validName = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	validRule = regexp.MustCompile(`^(?:Bash|Read|Edit|Write|WebFetch)\(([^()\n]{1,200})\)$`)
+	letters   = regexp.MustCompile(`[A-Za-z]`)
+)
+
+// Check returns why a fix cannot be made, or nil. Fixes are written by an agent
+// that has read all kinds of text, so nothing in one is trusted.
+func Check(fix finding.Fix) error {
+	if fix.About == "" {
+		return errors.New("it does not say what it changes")
+	}
+	switch fix.Kind {
+	case finding.Instruction:
+		return checkText(fix.Text, maxInstruction)
+	case finding.Command, finding.Skill:
+		if !validName.MatchString(fix.Name) || len(fix.Name) > 40 {
+			return fmt.Errorf("%q is not a valid name", fix.Name)
+		}
+		// This would run a command as soon as the text is loaded.
+		if strings.Contains(fix.Text, "!`") || strings.Contains(fix.Text, "```!") {
+			return errors.New("it runs a command by itself")
+		}
+		return checkText(fix.Text, maxDocument)
+	case finding.Setting:
+		return checkRules(append(append([]string{}, fix.Deny...), fix.Ask...))
+	case finding.CleanUp:
+		if len(fix.Hide) == 0 {
+			return errors.New("it names no skills")
+		}
+		return nil
+	}
+	return fmt.Errorf("cot cannot make a change of kind %q", fix.Kind)
+}
+
+func checkText(text string, limit int) error {
+	switch {
+	case strings.TrimSpace(text) == "":
+		return errors.New("it is empty")
+	case len(text) > limit:
+		return errors.New("it is too long")
+	case strings.Contains(text, "[hidden]") || text != redact.Text(text):
+		return errors.New("it holds something that looks like a secret")
+	case strings.Contains(text, "<!--") || strings.Contains(text, "-->"):
+		return errors.New("it holds a comment, which can hide text")
+	}
+	for line := range strings.SplitSeq(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "---" || strings.HasPrefix(line, "@") {
+			return errors.New("it holds a header or an import")
+		}
+	}
+	return nil
+}
+
+var (
+	gitRule = regexp.MustCompile(`^Bash\(git ([a-z])`)
+	// readRule is about programs that only show files. Claude Code applies the
+	// rules for Read to them, while a rule such as "Bash(grep*.env*)" would also
+	// stop a search for "process.env".
+	readRule = regexp.MustCompile(`^Bash\((?:cat|head|tail|less|more|bat|grep|rg|awk|sed|find|ls|echo)\b`)
+)
+
+// usableRules leaves out rules that do harm, and widens those for git, which
+// would otherwise miss "git -C dir push --force".
+func usableRules(rules []string) []string {
+	var usable []string
+	for _, rule := range rules {
+		if !readRule.MatchString(rule) {
+			usable = append(usable, gitRule.ReplaceAllString(rule, "Bash(git *$1"))
+		}
+	}
+	return usable
+}
+
+func checkRules(rules []string) error {
+	if len(rules) == 0 || len(rules) > maxRules {
+		return errors.New("it needs between one and twelve rules")
+	}
+	for _, rule := range rules {
+		m := validRule.FindStringSubmatch(rule)
+		if m == nil || strings.Contains(rule, "[hidden]") {
+			return fmt.Errorf("%q is not a valid rule", rule)
+		}
+		// "Bash(git *)" would stop nearly everything.
+		if strings.HasPrefix(rule, "Bash(") && len(strings.Fields(strings.ReplaceAll(m[1], "*", " "))) < 2 || len(letters.FindAllString(m[1], -1)) < 3 {
+			return fmt.Errorf("%q would stop too much", rule)
+		}
+	}
+	return nil
+}

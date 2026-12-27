@@ -5,7 +5,24 @@ Guidance for AI coding agents working in `github.com/cot-intelligence/cli`. See 
 - This is a standalone, lite alternative to the full cot app. It must work with nothing else installed: no calls to the cot collector and no code shared with the `cot` repo.
 - The full app owns `~/.cot`, including its live database and `~/.cot/bin/cot`. Never read or write there.
 - Run `just check` before calling a change done.
-- Commands in `internal/cli` parse flags and print. Put feature logic in its own package under `internal/`, named for what it does.
+- Session files are read-only and private. Never commit a real one: write small invented ones for tests.
+- Anything that may quote a session goes through `internal/redact` in the package that produces it, so that callers get text that is safe to show. `behavior.Analyze`, `library` and `investigate` do this.
+- Agents judge, code verifies. Whatever an agent returns is untrusted: check it in `internal/investigate` before it is shown or saved. An agent can never remove a local security finding.
+- The investigating agent gets `cot`'s read-only tools and nothing else. Never add a tool that writes, runs or fetches.
+- Tests never start a real agent. Use a fake `investigate.Runner`.
+- A false alarm costs more than a miss. Every detector needs tests for look-alikes it must ignore, and a check against real sessions before it ships.
+- Only `internal/agent` knows an agent's file format. Everything else works on `internal/session`.
+- Tests must not read the machine's own sessions. Pass an `analysis.Machine`, as `internal/cli` tests do.
+- `internal/ui` is the only place that knows about colors and widths. No emoji, gradients, side bars or animation, and nothing that only color tells apart.
+- The logo is drawn in `internal/ui/logo.go`. Use only characters that every terminal font has, and look at a change in a wide, an 80 by 24 and a light terminal, with full color and with 256 colors.
+- Keep it simple to use: `cot` alone must be enough. Never make someone type a command or remember a name to go on. A command that is printed for scripts repeats the scope flags and names this program, since the full app is also called `cot`.
+- One look and one key: a finding is only worth showing with a fix that `cot` can make itself. Only `internal/change` writes to a person's setup. It only adds, only makes settings stricter, and undo restores the file byte for byte; keep the tests that prove it.
+- A fix is written by an agent that read untrusted text. `change.Check` decides what is allowed; never bypass it. Test a new kind of permission rule with Claude Code itself: "Bash(git push*--force*)" misses "git -C dir push --force".
+- Try changes on a copy of a setup, with HOME pointing to it, never on the real one.
+- Agents describe, code counts. A number that an agent wrote is never shown.
+- Commands in `internal/cli` parse flags and print. Feature logic belongs in `internal/analysis` or its own package under `internal/`, named for what it does.
+- Prefer deep packages: a small interface with a lot behind it. Add an interface type only when two things implement it.
 - Write command output to `cmd.OutOrStdout()` and return errors instead of printing them or exiting. `Execute` owns the exit code.
+- Test through a package's public functions, not its internals: detectors through `behavior.Analyze`, commands through `run`. For a bug, write the failing test first.
 - Test behavior, not the obvious. Comment only what the code cannot say.
 - Don't commit unless asked.

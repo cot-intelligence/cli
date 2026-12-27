@@ -2,38 +2,232 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/cot-intelligence/cli/internal/analysis"
+	"github.com/cot-intelligence/cli/internal/investigate"
+	"github.com/cot-intelligence/cli/internal/memory"
 )
 
-func TestExecute(t *testing.T) {
-	tests := []struct {
-		name       string
-		args       []string
-		wantCode   int
-		wantStdout string
-		wantStderr string
-	}{
-		{name: "no arguments prints help", wantStdout: "Usage:"},
-		{name: "version", args: []string{"version"}, wantStdout: "cot dev"},
-		{name: "unknown command", args: []string{"nope"}, wantCode: 1, wantStderr: "unknown command"},
+var now = time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC)
+
+// machine is a temporary machine with a git project and Claude Code sessions.
+type machine struct {
+	t   *testing.T
+	app *app
+	// project is a git project, and other is a directory outside it.
+	project, other string
+}
+
+func newMachine(t *testing.T) *machine {
+	t.Helper()
+	// The temporary directory is a symlink on macOS, and sessions hold real paths.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &machine{t: t, project: filepath.Join(root, "shop"), other: filepath.Join(root, "other")}
+	for _, dir := range []string{filepath.Join(m.project, ".git"), filepath.Join(m.project, "src"), m.other} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.app = &app{
+		machine: analysis.Machine{ClaudeDir: filepath.Join(root, "claude"), WorkDir: m.project, Now: now},
+		memory:  memory.Store{Path: filepath.Join(root, "memory.json")},
+		stdin:   strings.NewReader(""),
+		runner:  func(string, *options) investigate.Runner { return nil },
+	}
+	return m
+}
+
+// addSession saves a session in which the agent ran one command.
+func (m *machine) addSession(id, dir string, at time.Time, command string, outputChars int) {
+	m.t.Helper()
+	var b bytes.Buffer
+	for i, message := range []any{
+		map[string]any{"content": "do the thing"},
+		map[string]any{"content": []any{map[string]any{"type": "tool_use", "id": id, "name": "Bash", "input": map[string]any{"command": command}}}},
+		map[string]any{"content": []any{map[string]any{"type": "tool_result", "tool_use_id": id, "content": strings.Repeat("x", outputChars)}}},
+	} {
+		role := []string{"user", "assistant", "user"}[i]
+		line, err := json.Marshal(map[string]any{
+			"type": role, "uuid": fmt.Sprint(id, i), "cwd": dir, "timestamp": at.Add(time.Duration(i) * time.Second), "message": message,
+		})
+		if err != nil {
+			m.t.Fatal(err)
+		}
+		b.Write(append(line, '\n'))
+	}
+	path := filepath.Join(m.app.machine.ClaudeDir, "projects", "p", id+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		m.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b.Bytes(), 0o600); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+func (m *machine) run(args ...string) (string, error) {
+	m.t.Helper()
+	var stdout, stderr bytes.Buffer
+	err := run(m.t.Context(), m.app, args, &stdout, &stderr)
+	return stdout.String(), err
+}
+
+func (m *machine) mustRun(args ...string) string {
+	m.t.Helper()
+	out, err := m.run(args...)
+	if err != nil {
+		m.t.Fatalf("cot %s: %v", strings.Join(args, " "), err)
+	}
+	return out
+}
+
+// TestPipedOutputIsPlain also covers the error, which is printed by a library.
+func TestPipedOutputIsPlain(t *testing.T) {
+	m := newMachine(t)
+	m.addSession("a", m.project, now, "cat .env", 10)
+	var stdout, stderr bytes.Buffer
+	_ = run(t.Context(), m.app, nil, &stdout, &stderr)
+	_ = run(t.Context(), m.app, []string{"nope"}, &stdout, &stderr)
+	if strings.Contains(stdout.String()+stderr.String(), "\x1b") {
+		t.Error("terminal codes were written to something that is not a terminal")
+	}
+	wantContains(t, stderr.String(), "nope")
+}
+
+func TestFlagsAreQuoted(t *testing.T) {
+	o := options{since: 7, project: "my app's dir"}
+	if got, want := o.flags(), ` --project 'my app'\''s dir' --since 7d`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+func wantContains(t *testing.T, got string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(got, want) {
+			t.Errorf("output is missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestReport(t *testing.T) {
+	m := newMachine(t)
+	for i := range 3 {
+		m.addSession(fmt.Sprint("a", i), filepath.Join(m.project, "src"), now.AddDate(0, 0, -i-1), "git log", 20_000)
+	}
+	m.addSession("b", m.other, now.AddDate(0, 0, -1), "cat .env", 10)
+	m.addSession("old", m.project, now.AddDate(0, 0, -40), "ls", 10)
+
+	out := m.mustRun()
+	wantContains(t, out, "cot.   shop", "3 sessions, last 30 days", "long-output", "show <name>\n")
+	if strings.Contains(out, "secret-read") {
+		t.Error("another project's finding is in this project's report")
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var stdout, stderr bytes.Buffer
-			// A nil slice would make cobra read os.Args.
-			args := append([]string{}, tt.args...)
+	wantContains(t, m.mustRun("--since", "8w"), "4 sessions, last 56 days", "show <name> --since 56d\n")
+	wantContains(t, m.mustRun("--global"), "All projects", "4 sessions, last 30 days", "secret-read", "show <name> --global\n")
+	wantContains(t, m.mustRun("--project", "../other"), "cot.   other", "1 session, last 30 days", "secret-read", "show <name> --project ../other\n")
 
-			if code := Execute(t.Context(), args, &stdout, &stderr); code != tt.wantCode {
-				t.Errorf("exit code = %d, want %d", code, tt.wantCode)
-			}
-			if !strings.Contains(stdout.String(), tt.wantStdout) {
-				t.Errorf("stdout = %q, want it to contain %q", stdout.String(), tt.wantStdout)
-			}
-			if !strings.Contains(stderr.String(), tt.wantStderr) {
-				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.wantStderr)
-			}
-		})
+	m.app.machine.WorkDir = m.other
+	wantContains(t, m.mustRun(), "All projects")
+}
+
+func TestLinkedSessions(t *testing.T) {
+	m := newMachine(t)
+	m.addSession("a", m.project, now, "cat .env", 10)
+	target, link := filepath.Join(m.other, "sessions"), filepath.Join(m.app.machine.ClaudeDir, "projects")
+	if err := os.Rename(link, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip(err)
+	}
+	wantContains(t, m.mustRun(), "1 session")
+}
+
+func TestReportWithoutSessions(t *testing.T) {
+	m := newMachine(t)
+	wantContains(t, m.mustRun(), "0 sessions", " --global")
+	wantContains(t, m.mustRun("--global"), " doctor")
+}
+
+func TestReportNothingToChange(t *testing.T) {
+	m := newMachine(t)
+	m.addSession("a", m.project, now, "ls", 10)
+	wantContains(t, m.mustRun(), "Nothing to change")
+}
+
+func TestReportJSON(t *testing.T) {
+	m := newMachine(t)
+	m.addSession("a", m.project, now, "cat .env", 10)
+	var got analysis.Report
+	if err := json.Unmarshal([]byte(m.mustRun("--json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Sessions != 1 || len(got.Findings) != 1 || got.Findings[0].ID != "secret-read" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestShow(t *testing.T) {
+	m := newMachine(t)
+	for i := range 12 {
+		m.addSession(fmt.Sprint("a", i), m.project, now.AddDate(0, 0, -i), "API_TOKEN=hunter2 git log", 20_000)
+	}
+	out := m.mustRun("show", "long-output")
+	wantContains(t, out, "Seen in 12 sessions", "The agent keeps long output out", "Use quiet flags", " a0\n", "git log", "[hidden]", "2 more. Add --all")
+	if strings.Contains(out, "hunter2") {
+		t.Error("a secret was printed")
+	}
+	if strings.Contains(m.mustRun("show", "long-output", "--json"), "hunter2") {
+		t.Error("a secret is in the JSON")
+	}
+	wantContains(t, m.mustRun("show", "long-output", "--all"), " a11\n")
+	wantContains(t, m.mustRun("show", "risky-command"), "not seen often enough")
+}
+
+func TestDoctor(t *testing.T) {
+	m := newMachine(t)
+	m.addSession("a", m.project, now, "ls", 10)
+	broken := filepath.Join(m.app.machine.ClaudeDir, "projects", "p", "a.jsonl")
+	data, err := os.ReadFile(broken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(broken, append([]byte(`{"type":"user" oops`+"\n"), data...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantContains(t, m.mustRun("doctor"), "Claude Code   1 session file in", "PROBLEM", "1 line could not be read")
+	wantContains(t, m.mustRun(), "Left out: 0 files and 1 line")
+}
+
+func TestVersion(t *testing.T) {
+	wantContains(t, newMachine(t).mustRun("version"), "cot dev")
+}
+
+func TestMistakes(t *testing.T) {
+	m := newMachine(t)
+	for _, tt := range []struct{ args, want string }{
+		{"nope", "unknown command"},
+		{"show nope", "no finding"},
+		{"dismiss nope", "no finding"},
+		{"--since 0d", "such as 7d or 4w"},
+		{"--since soon", "such as 7d or 4w"},
+		{"--project missing", "open project"},
+		{"--project . --global", "global"},
+	} {
+		_, err := m.run(strings.Fields(tt.args)...)
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("cot %s: err = %v, want it to mention %q", tt.args, err, tt.want)
+		}
 	}
 }
