@@ -16,7 +16,7 @@ type Diagnosis struct {
 	Skills int           `json:"skills"`
 	// Unreadable lists session files with a problem.
 	Unreadable []Unreadable `json:"unreadable"`
-	// Commands lists every cot-lite on the PATH. The first one is the one that runs.
+	// Commands lists every cot on the PATH. The first one is the one that runs.
 	Commands []string `json:"commands"`
 }
 

@@ -3,14 +3,19 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cot-intelligence/cli/internal/analysis"
+	"github.com/cot-intelligence/cli/internal/browse"
 	"github.com/cot-intelligence/cli/internal/investigate"
 	"github.com/cot-intelligence/cli/internal/memory"
 )
@@ -211,7 +216,7 @@ func TestDoctor(t *testing.T) {
 }
 
 func TestVersion(t *testing.T) {
-	wantContains(t, newMachine(t).mustRun("version"), "cot-lite dev")
+	wantContains(t, newMachine(t).mustRun("version"), "cot dev")
 }
 
 func TestMistakes(t *testing.T) {
@@ -229,5 +234,69 @@ func TestMistakes(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("cot %s: err = %v, want it to mention %q", tt.args, err, tt.want)
 		}
+	}
+}
+
+func TestTheFullAppGetsItsOwnCommands(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the app has no command there")
+	}
+	m := newMachine(t)
+	m.app.appCommand = filepath.Join(t.TempDir(), "cot")
+	if _, err := m.run("up"); err == nil {
+		t.Error("without the app, its commands do not exist")
+	}
+	const script = "#!/bin/sh\necho \"app: $*\"; cat; exit 3\n"
+	if err := os.WriteFile(m.app.appCommand, []byte(script), 0o700); err != nil { //nolint:gosec // it must be possible to run it
+		t.Fatal(err)
+	}
+	m.app.stdin = strings.NewReader("input")
+	out, err := m.run("hook", "claude", "--x")
+	if out != "app: hook claude --x\ninput" {
+		t.Errorf("got %q", out)
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 3 {
+		t.Errorf("err = %v, want the exit code of the app", err)
+	}
+	for _, args := range [][]string{{}, {"doctor"}, {"version"}, {"help"}, {"--global"}, {"completion", "zsh"}} {
+		if out, _ := m.run(args...); strings.Contains(out, "app:") {
+			t.Errorf("%q went to the app", args)
+		}
+	}
+}
+
+func TestTheAppIsMentioned(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the app has no command there")
+	}
+	m := newMachine(t)
+	m.addSession("a", m.project, now, "ls", 1)
+	var note string
+	m.app.interactive = true
+	m.app.browse = func(_ io.Reader, _ io.Writer, c browse.Content) error { note = c.Note; return nil }
+
+	m.app.appCommand = filepath.Join(t.TempDir(), "cot")
+	if out := m.mustRun("--help"); strings.Contains(out, "cot app") {
+		t.Errorf("there is no app:\n%s", out)
+	}
+	if m.mustRun("--no-ai"); strings.Contains(note, "cot app") {
+		t.Errorf("there is no app: %q", note)
+	}
+
+	const script = "#!/bin/sh\nprintf 'Usage:\\n  cot hook <x>  # for agents\\n  cot sources [list|add]   # other folders\\n  cot status # what is on\\n' >&2\nexit 1\n"
+	if err := os.WriteFile(m.app.appCommand, []byte(script), 0o700); err != nil { //nolint:gosec // it must be possible to run it
+		t.Fatal(err)
+	}
+	out := m.mustRun("--help")
+	wantContains(t, out, "you have the cot app too", "cot sources", "other folders", "cot status", "what is on")
+	if strings.Contains(out, "for agents") {
+		t.Error("the hook is not for people")
+	}
+	if m.mustRun("--no-ai"); !strings.Contains(note, "cot app") {
+		t.Errorf("note = %q", note)
+	}
+	if m.mustRun("--no-ai"); strings.Contains(note, "cot app") {
+		t.Error("told twice")
 	}
 }

@@ -19,7 +19,7 @@ import (
 func (a *app) openScreen(out io.Writer, r *analysis.Report, m *memory.Memory, note string) error {
 	return a.browse(a.stdin, out, browse.Content{
 		About: scopeName(r), Extent: extent(r), Findings: r.Findings,
-		Note:  strings.TrimSpace(note + " " + failures(r) + " " + unreadable(r)),
+		Note:  strings.TrimSpace(strings.Join([]string{note, failures(r), unreadable(r), a.aboutApp(m)}, " ")),
 		Place: a.place, Open: a.openURL,
 		Fix:  func(f finding.Finding) (finding.Finding, error) { return a.fix(m, f) },
 		Undo: func(f finding.Finding) (finding.Finding, error) { return a.undo(m, f) },

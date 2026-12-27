@@ -24,6 +24,9 @@ type Memory struct {
 	// Agreed is set once the person has agreed that an AI agent may read
 	// excerpts of their sessions.
 	Agreed bool `json:"agreed"`
+	// ToldAboutApp is set once the person knows that the full app's commands
+	// work from here.
+	ToldAboutApp bool `json:"told_about_app,omitempty"`
 	// Dismissed are findings the person does not want to see, by ID.
 	Dismissed map[string]time.Time `json:"dismissed"`
 	Scopes    map[string]*Scope    `json:"scopes"`

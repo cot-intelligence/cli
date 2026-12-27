@@ -3,9 +3,11 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"slices"
 
 	"charm.land/fang/v2"
@@ -22,10 +24,15 @@ func Execute(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "Error:", err)
 		return 1
 	}
-	if run(ctx, a, args, stdout, stderr) != nil {
-		return 1
+	err = run(ctx, a, args, stdout, stderr)
+	var app *exec.ExitError
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &app) && app.ExitCode() > 0:
+		return app.ExitCode()
 	}
-	return 0
+	return 1
 }
 
 // run executes a command and prints its error, if any.
@@ -34,6 +41,9 @@ func run(ctx context.Context, a *app, args []string, stdout, stderr io.Writer) e
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
+	if app := a.installedApp(); app != "" && !isOurs(root, args) {
+		return handOver(ctx, app, args, a.stdin, stdout, stderr)
+	}
 	if asksForHelp(args) {
 		// fang writes the help itself, and has no place for a logo.
 		page := ui.NewScreen(stdout)
@@ -42,7 +52,11 @@ func run(ctx context.Context, a *app, args []string, stdout, stderr io.Writer) e
 			return err
 		}
 	}
-	return fang.Execute(ctx, root, fang.WithColorSchemeFunc(ui.HelpColors), fang.WithoutVersion(), fang.WithoutManpage())
+	err := fang.Execute(ctx, root, fang.WithColorSchemeFunc(ui.HelpColors), fang.WithoutVersion(), fang.WithoutManpage())
+	if err == nil && len(args) == 1 && asksForHelp(args) {
+		return a.writeAppCommands(ctx, stdout)
+	}
+	return err
 }
 
 func asksForHelp(args []string) bool {
@@ -60,8 +74,8 @@ what is worth changing, in how you work and how the agent works.
 Local checks come first. Then your own Claude Code investigates, if you agree.
 Inside a git project cot looks at that project, and anywhere else at everything.
 It never changes a session.`,
-		Example: `cot-lite --global
-cot-lite show long-output --since 7d`,
+		Example: `cot --global
+cot show long-output --since 7d`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return a.analyze(cmd, opts)

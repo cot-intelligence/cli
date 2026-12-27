@@ -7,9 +7,12 @@ import (
 	"strings"
 )
 
-// Name is the command that people type. The full app's is "cot", so that both
-// can be installed.
-const Name = "cot-lite"
+// Name is the command that people type, and Alias another name for it. The full
+// app has a command called "cot" too, and with both installed that one may run.
+const (
+	Name  = "cot"
+	Alias = "cot-cli"
+)
 
 // Set at link time with -ldflags -X.
 var (

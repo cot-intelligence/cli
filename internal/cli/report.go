@@ -53,15 +53,17 @@ func writeReport(w io.Writer, r *analysis.Report, flags, note string) error {
 	return page.Flush()
 }
 
-// program is how to start this program again, also when it is not on the PATH
-// or another copy of it comes first.
+// program is how to start this program again, also when another cot comes first
+// on the PATH, such as the full app's, or when it is not there at all.
 func program() string {
 	self, err := os.Executable()
 	if err != nil {
 		return buildinfo.Name
 	}
-	if first, err := exec.LookPath(buildinfo.Name); err == nil && sameFile(first, self) {
-		return buildinfo.Name
+	for _, name := range []string{buildinfo.Name, buildinfo.Alias} {
+		if first, err := exec.LookPath(name); err == nil && sameFile(first, self) {
+			return name
+		}
 	}
 	return shellQuote(self)
 }

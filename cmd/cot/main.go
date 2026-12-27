@@ -1,4 +1,4 @@
-// Command cot-lite is a lightweight, standalone version of cot.
+// Command cot is the standalone command-line version of cot.
 package main
 
 import (

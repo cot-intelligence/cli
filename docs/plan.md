@@ -1,4 +1,4 @@
-# Plan: cot lite
+# Plan: cot CLI
 
 Status: updated 2026-12-27. Milestones 1 and 2 are built, and fixes are made with one key and undone with another.
 
@@ -128,7 +128,7 @@ The session row is based on sample files from one machine. The exact setup files
 
 ## Name
 
-**Decided 2026-12-27:** the command is `cot-lite`, so that people can have it next to the full app, whose command is `cot`. Homebrew also has another `cot`. On its screens it is still cot.
+**Decided 2026-12-27:** the command is `cot`, and the package is `cot-cli`. The full app also has a `cot`, but the two share no subcommands: this one hands the app's over to it. The program is installed as `cot-cli` too, for when the app comes first on the PATH.
 
 ## Project or global
 
@@ -140,12 +140,12 @@ The session row is based on sample files from one machine. The exact setup files
 
 | Command | Does |
 |---|---|
-| `cot-lite` | Show the top behavior, impact and change for you and your agent |
-| `cot-lite progress` | Each change so far, and whether the behavior moved |
-| `cot-lite show <behavior>` | Evidence, and later the exact change. Uses names, not numbers, because numbers shift as new sessions arrive |
-| `cot-lite dismiss <behavior>` | Stop suggesting it |
-| `cot-lite report` | Full report as Markdown or HTML, with secrets masked for sharing |
-| `cot-lite doctor` | What was found and what could not be read |
+| `cot` | Show the top behavior, impact and change for you and your agent |
+| `cot progress` | Each change so far, and whether the behavior moved |
+| `cot show <behavior>` | Evidence, and later the exact change. Uses names, not numbers, because numbers shift as new sessions arrive |
+| `cot dismiss <behavior>` | Stop suggesting it |
+| `cot report` | Full report as Markdown or HTML, with secrets masked for sharing |
+| `cot doctor` | What was found and what could not be read |
 
 Flags: `--since 30d` (default), `--agent`, `--only security`, `--no-ai`, `--json`.
 
@@ -349,7 +349,7 @@ If one line in the project instructions would do, use that instead of any skill.
 ## Code layout
 
 ```
-cmd/cot-lite/         entry point
+cmd/cot/              entry point
 internal/cli/         commands: flags in, output out
 internal/browse/      the screen for going through findings
 internal/ui/          logo, colors and layout

@@ -1,99 +1,160 @@
-# cot lite
+<div align="center">
 
-See how you and your coding agent work together, and what to change. A lightweight, standalone version of [cot](https://github.com/cot-intelligence/cot): one binary, with no collector, background process or account.
+# cot CLI
 
-`cot-lite` reads the sessions Claude Code has saved on your machine, shows what is worth changing in how you work and how the agent works, and fixes it with one key. It never changes a session.
+**Get more out of Claude Code.**<br>
+See what slows you and your agent down, and fix it with one key.
 
-1. **Local checks** count what can be counted, in about a second.
-2. **Your own Claude Code investigates**, if you agree. One agent per area searches your sessions and setup files, then a last one compares what they found.
-3. **`cot` checks their work.** A finding needs quotes that really exist, and a fix that `cot` can make safely.
-4. **It remembers**, so a later run can show whether something got better.
+[![Release](https://img.shields.io/github/v/release/cot-intelligence/cli?style=flat-square&label=release&color=0F5B3E)](https://github.com/cot-intelligence/cli/releases) [![CI](https://img.shields.io/github/actions/workflow/status/cot-intelligence/cli/ci.yml?branch=main&style=flat-square&label=checks)](https://github.com/cot-intelligence/cli/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-AGPL--3.0-0F5B3E?style=flat-square)](LICENSE)
+
+[Install](#install) · [How it works](#how-it-works) · [Privacy](#privacy) · [cot.run](https://cot.run)
+
+<img src="docs/demo.gif" width="830" alt="cot lists five things to fix. For each one it shows the problem and the exact lines it would add. Pressing Enter fixes them one by one, until all are fixed.">
+
+<sub>The real program, with invented projects and sessions.</sub>
+
+</div>
+
+You repeat yourself. The agent says "done" when it is not. It opens your `.env`. Every session, the same things, and nobody writes them down.
+
+They are written down, though: Claude Code saves every session on your machine. `cot` reads them, shows what keeps going wrong, and has the fix ready.
+
+- **One look.** What happens, how often, and the exact lines that would change it.
+- **One key.** Enter makes the change. Nothing to copy, and nothing to set up.
+- **One way back.** `u` puts the file back exactly as it was, also days later.
 
 ## Install
 
-With [Homebrew](https://brew.sh), on macOS and Linux:
-
 ```bash
-brew install cot-intelligence/tap/cot-lite
+brew install cot-intelligence/tap/cot-cli
 ```
 
-With the install script, on macOS and Linux:
+Then run it:
+
+```bash
+cot
+```
+
+It works best with [Claude Code](https://claude.com/claude-code) installed. Without it you get the local checks only.
+
+<details>
+<summary><b>Install script</b>, for macOS and Linux</summary>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/cot-intelligence/cli/main/install.sh | sh
 ```
 
-It downloads the latest release, checks it against the published checksums, and puts `cot-lite` in `~/.local/bin`. It needs no `sudo` and changes no other file. Set `COT_LITE_DIR` for another folder, or `COT_LITE_VERSION` for another version:
+It downloads the latest release, checks it against the published checksums, and puts `cot` in `~/.local/bin`, also as `cot-cli`. It needs no `sudo`, and never replaces another program called `cot`. Set `COT_CLI_DIR` for another folder, or `COT_CLI_VERSION` for another version:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cot-intelligence/cli/main/install.sh | COT_LITE_DIR=/usr/local/bin COT_LITE_VERSION=0.1.0 sh
+curl -fsSL https://raw.githubusercontent.com/cot-intelligence/cli/main/install.sh | COT_CLI_DIR=~/bin COT_CLI_VERSION=0.2.0 sh
 ```
 
-With [Go](https://go.dev/dl/) 1.21 or newer, on any system:
+</details>
+
+<details>
+<summary><b>Go</b>, for any system</summary>
+
+With [Go](https://go.dev/dl/) 1.21 or newer:
 
 ```bash
-go install github.com/cot-intelligence/cli/cmd/cot-lite@latest
+go install github.com/cot-intelligence/cli/cmd/cot@latest
 ```
 
 It ends up in `$(go env GOPATH)/bin`, which must be on your `PATH`.
 
-For Windows without Go, download the zip file from [Releases](https://github.com/cot-intelligence/cli/releases).
+</details>
+
+<details>
+<summary><b>Windows</b>, without Go</summary>
+
+Download the zip file from [Releases](https://github.com/cot-intelligence/cli/releases) and put `cot.exe` in a folder on your `PATH`.
+
+</details>
+
+<details>
+<summary><b>Update or remove</b></summary>
 
 | Installed with | Update | Remove |
 |---|---|---|
-| Homebrew | `brew upgrade cot-lite` | `brew uninstall cot-lite` |
-| Install script | Run it again | `rm ~/.local/bin/cot-lite` |
-| Go | Run it again | `rm "$(go env GOPATH)/bin/cot-lite"` |
+| Homebrew | `brew upgrade cot-cli` | `brew uninstall cot-cli` |
+| Install script | Run it again | `rm ~/.local/bin/cot ~/.local/bin/cot-cli` |
+| Go | Run it again | `rm "$(go env GOPATH)/bin/cot"` |
 
-Undo any fix you no longer want before you remove `cot-lite`, because fixes stay. What it remembers is in the `cot-lite` folder of your user configuration folder.
+Fixes stay when you remove `cot`, so first undo any you no longer want. What it remembers is in the `cot-cli` folder of your user configuration folder.
 
-To let Claude look for more, you also need [Claude Code](https://claude.com/claude-code). Without it you get the local checks.
+</details>
 
-## What leaves your machine
+## What it finds
 
-Local checks send nothing. When agents investigate, the parts they read go to the AI provider your Claude Code uses, and count against your plan or API bill. `cot` asks before the first time and hides values that look like secrets, but it cannot recognize every secret. Use `--no-ai` to keep everything local.
+| | For example | The fix |
+|---|---|---|
+| **Security** | The agent force-pushes without being asked, or opens your `.env` | A permission rule that blocks it, or asks you first |
+| **Your habits** | You type "commit and push" after every change | A slash command that does it |
+| **The agent's habits** | It says "fixed" without trying it | A rule in `CLAUDE.md` |
+| **Cost** | It prints whole files, or one session runs for days | A rule that keeps output and sessions short |
+| **Clutter** | Hundreds of skills you never use | Hides them from the agent. You can still call them by name |
 
-The agents can only read, through `cot`'s own tools. They get no shell, files or network. What `cot` remembers, including quotes from sessions, is in `cot-lite/memory.json` in your user configuration folder, readable only by you.
+It looks at the last 30 days. These are patterns, not proof: press `w` to see where each one happened, and `x` if it is not useful to you.
+
+## How it works
+
+1. **Local checks** count what can be counted, in seconds.
+2. **Your own Claude Code investigates**, if you agree. Eight agents each study one area, then a last one compares what they found. This takes a minute or two.
+3. **`cot` checks their work.** A finding needs quotes that really exist, and a fix that is safe to make.
+4. **It remembers.** Next time it opens with what it knows, and only investigates again when there is enough new to see.
+
+A fix only ever adds something. It never loosens a permission, never adds a hook, and leaves a file alone if it does not understand it. Community tools are the exception: Enter opens their page, and you decide.
+
+Permission rules are enforced by Claude Code. Rules in `CLAUDE.md` are requests, which the agent can still ignore. Both apply from your next session.
+
+## Privacy
+
+- **No account, no background process, no telemetry.** It runs when you run it.
+- **Local checks send nothing.** Use `--no-ai` to keep everything on your machine.
+- **When your Claude Code investigates,** the parts it reads go to the AI provider you already use, and count against your plan or API bill. `cot` asks before the first time.
+- **The agents can only read,** through `cot`'s own tools. They get no shell, files or network.
+- **Values that look like secrets are hidden,** but it cannot recognize every secret. Check output before you share it.
 
 ## Usage
-
-```bash
-cot-lite
-```
-
-`cot-lite` shows what to fix. For the one you select, you see what happens, what the fix changes, and the exact text it adds to which file. **Press Enter to fix it.**
 
 | Key | Does |
 |---|---|
 | `enter` | Fix it |
-| `u` | Undo. The file goes back to how it was, also days later |
+| `u` | Undo |
 | `x` | Not useful: do not show it again |
 | `w` | Show everything, with where it was seen |
+| `↑` `↓` | Choose |
 | `q` | Quit |
-
-A fix is a rule in `CLAUDE.md`, a slash command, a skill, a permission rule that blocks something or asks first, or hiding skills you never use. `cot` only adds. It never loosens a permission, never adds a hook, and leaves a file alone if it does not understand it. Community tools are the exception: Enter opens their page, and you decide.
 
 Inside a git project, `cot` looks at that project. Anywhere else it looks at everything.
 
-The command of the full [cot](https://github.com/cot-intelligence/cot) app is `cot`, so you can have both.
-
-Outside a terminal, `cot-lite` prints a short list, `cot-lite show <name>` prints one finding, and `cot-lite dismiss <name>` hides one.
+<details>
+<summary><b>Options</b></summary>
 
 | Flag | Does |
 |---|---|
-| `--since 7d` | How far back to look, in days or weeks. The default is `30d` |
 | `--global` | Look at every project |
 | `--project <dir>` | Look at the project in that directory |
-| `--json` | Print JSON |
+| `--since 7d` | How far back to look, in days or weeks. The default is `30d` |
 | `--no-ai` | Do not start agents. Saved results are still shown |
 | `--ai` | Let agents investigate without asking, also from a script |
 | `--fresh` | Investigate everything again, not only after 20 new messages |
 | `--budget 1` | Spending limit for each agent, in dollars at API prices |
 | `--model sonnet` | Claude model that investigates |
+| `--json` | Print JSON |
 
-## What it looks for
+</details>
 
-Agents investigate eight areas: your patterns, the agent's behavior, instructions, workflows, skills and tools, cost, security, and anything else that stands out. These local checks give them leads:
+<details>
+<summary><b>In scripts</b></summary>
+
+Outside a terminal, `cot` prints a short list. `cot show <name>` prints one finding, `cot dismiss <name>` hides one, and `cot doctor` shows what it can read.
+
+</details>
+
+<details>
+<summary><b>Local checks</b></summary>
 
 | Name | Habit |
 |---|---|
@@ -109,50 +170,27 @@ Agents investigate eight areas: your patterns, the agent's behavior, instruction
 
 Security habits are reported the first time. The others need at least three sessions, except `unused-skills`, which needs a history of ten. `unchecked-edits` must also happen in at least one in five turns that change code.
 
-These are patterns, not proof. Press `w` to see the places, so you can judge. When a case is unclear, `cot` stays quiet rather than raise a false alarm, so it can miss some. Token counts are estimates. Values that look like secrets are hidden in the output, but check it before you share it.
+When a case is unclear, `cot` stays quiet rather than raise a false alarm, so it can miss some. Token counts are estimates.
 
-## Development
+</details>
 
-You need Go 1.21 or newer, which fetches the version in `go.mod` by itself, and [Just](https://just.systems). The linter and release tool run through `go run` at pinned versions, so there is nothing else to install.
+## cot and cot CLI
 
-```bash
-just build          # bin/cot-lite
-just run --global   # run from source
-just check          # everything CI runs
-just snapshot       # release archives in dist/, not published
-```
+| | cot CLI | [cot](https://github.com/cot-intelligence/cot) |
+|---|---|---|
+| **What it is** | A command you run now and then | A dashboard that runs in the background |
+| **Looks at** | Saved Claude Code sessions | Live activity of many coding agents |
+| **Good for** | Better habits, with fixes ready to make | Watching what your agents do |
 
-## Layout
+### If you have both
 
-```
-cmd/cot-lite/         entry point: signals and exit code only
-internal/cli/         commands: flags in, output out
-internal/browse/      the screen: one look, one key
-internal/change/      makes a fix in the person's setup, and undoes it
-internal/analysis/    what cot does, from reading to report
-internal/area/        what to look for, one entry per area
-internal/investigate/ gives areas to agents, checks and compares their answers
-internal/library/     makes sessions and setup searchable, with secrets hidden
-internal/toolserver/  offers the library to an agent as read-only tools
-internal/memory/      what cot remembers between runs
-internal/finding/     what cot reports
-internal/catalog/     community tools it may suggest
-internal/agent/       loads sessions; one package per agent
-internal/session/     what a session looks like, whichever agent it came from
-internal/setup/       instructions, settings, skills and plugins
-internal/behavior/    local checks, one file per detector
-internal/shell/       splits command lines into commands
-internal/ui/          logo, colors and layout of the output
-internal/redact/      hides secrets and terminal control characters
-internal/text/        writes counts and large numbers
-internal/buildinfo/   version, set at link time
-```
+Both have a command called `cot`, but no command means two things. `cot` opens this one, and `cot up`, `cot status` and the app's other commands are passed on to the app. When you have the app, `cot --help` lists those too. The app's own hooks use its full path, so they keep working.
 
-To look for something new, add a question or an area in `internal/area`. To count something new, write a `detector` in its own file in `internal/behavior`, add it to `detectors` and to an area, and test both what it should catch and what it should leave alone. To add an agent, implement `agent.Source`.
+If plain `cot` only prints the app's list of commands, the app comes first on your `PATH`. Then run `cot-cli`, which is the same program.
 
-## Releasing
+## Contributing
 
-Push a `vX.Y.Z` tag. The release workflow runs the checks, then GoReleaser publishes archives for macOS, Linux and Windows to GitHub Releases. `install.sh` and `go install` use the new version at once. The [Homebrew tap](https://github.com/cot-intelligence/homebrew-tap) notices it within about half an hour and prepares a branch; merge that to update Homebrew.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to build it and where everything is.
 
 ## License
 

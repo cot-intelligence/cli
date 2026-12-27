@@ -1,10 +1,10 @@
 version: 2
 
-project_name: cot-lite
+project_name: cot-cli
 
 builds:
-  - main: ./cmd/cot-lite
-    binary: cot-lite
+  - main: ./cmd/cot
+    binary: cot
     env:
       - CGO_ENABLED=0
     goos: [darwin, linux, windows]
@@ -31,6 +31,8 @@ checksum:
 
 changelog:
   use: github
+  # Without the authors, whose email addresses would end up in the notes.
+  format: "{{ .Message }}"
   filters:
     exclude:
       - "^chore:"

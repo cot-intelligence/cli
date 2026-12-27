@@ -21,7 +21,7 @@ func newShowCmd(a *app, opts *options) *cobra.Command {
 		Use:   "show <name>",
 		Short: "Show where something was seen, and the change for it",
 		Long: `Show where something was seen, and the change for it. Use a name that cot prints, such as
-"cot-lite show long-output". Values that look like secrets are hidden.`,
+"cot show long-output". Values that look like secrets are hidden.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := args[0]

@@ -1,15 +1,16 @@
 #!/bin/sh
-# Installs cot-lite on macOS and Linux: downloads a release, checks it against
-# the published checksums, and puts the program in a folder of your own.
+# Installs the cot CLI on macOS and Linux: downloads a release, checks it against
+# the published checksums, and puts the program in a folder of your own. Its
+# command is cot, and also cot-cli in case you have another cot.
 #
-#   COT_LITE_DIR      where to put it, ~/.local/bin by default
-#   COT_LITE_VERSION  which version, the latest by default
+#   COT_CLI_DIR      where to put it, ~/.local/bin by default
+#   COT_CLI_VERSION  which version, the latest by default
 set -eu
 
 releases="https://github.com/cot-intelligence/cli/releases"
 
 fail() {
-	echo "cot-lite was not installed: $*" >&2
+	echo "cot-cli was not installed: $*" >&2
 	exit 1
 }
 
@@ -44,7 +45,7 @@ main() {
 	*) fail "there is no download for $(uname -m)" ;;
 	esac
 
-	version="${COT_LITE_VERSION:-}"
+	version="${COT_CLI_VERSION:-}"
 	if [ -z "$version" ]; then
 		# The address of the latest release ends in its tag.
 		latest="$(fetch -o /dev/null -w '%{url_effective}' "$releases/latest")" || fail "could not find the latest release"
@@ -59,14 +60,14 @@ main() {
 	*[!0-9A-Za-z.-]*) fail "\"$version\" is not a version" ;;
 	esac
 
-	dir="${COT_LITE_DIR:-$HOME/.local/bin}"
+	dir="${COT_CLI_DIR:-$HOME/.local/bin}"
 	temp="$(mktemp -d)"
 	new=""
 	trap 'rm -rf "$temp"; [ -z "$new" ] || rm -f "$new"' EXIT
 	trap 'exit 1' HUP INT TERM
 
-	archive="cot-lite_${version}_${os}_${arch}.tar.gz"
-	echo "Downloading cot-lite $version for $os $arch"
+	archive="cot-cli_${version}_${os}_${arch}.tar.gz"
+	echo "Downloading cot-cli $version for $os $arch"
 	fetch -o "$temp/$archive" "$releases/download/v$version/$archive" || fail "could not download $archive"
 	fetch -o "$temp/checksums.txt" "$releases/download/v$version/checksums.txt" || fail "could not download the checksums"
 
@@ -74,19 +75,34 @@ main() {
 	[ -n "$want" ] || fail "there is no checksum for $archive"
 	[ "$(sha256 "$temp/$archive")" = "$want" ] || fail "the download does not match its checksum"
 
-	tar -xzf "$temp/$archive" -C "$temp" cot-lite || fail "could not unpack $archive"
+	tar -xzf "$temp/$archive" -C "$temp" cot || fail "could not unpack $archive"
 	mkdir -p "$dir" || fail "could not create $dir"
 	# Moving it into place replaces an older version in one step.
-	new="$dir/.cot-lite.$$"
-	cp "$temp/cot-lite" "$new" || fail "could not write to $dir"
+	new="$dir/.cot-cli.$$"
+	cp "$temp/cot" "$new" || fail "could not write to $dir"
 	chmod 755 "$new"
-	mv -f "$new" "$dir/cot-lite" || fail "could not write to $dir"
+	mv -f "$new" "$dir/cot-cli" || fail "could not write to $dir"
 	new=""
 
-	echo "Installed $dir/cot-lite"
+	# Another program called cot, such as the full app's, is left alone.
+	if [ ! -e "$dir/cot" ] && [ ! -L "$dir/cot" ]; then
+		ln -s cot-cli "$dir/cot"
+	fi
+
+	run=cot-cli
+	if [ "$(readlink "$dir/cot" 2>/dev/null)" = cot-cli ]; then
+		run=cot
+	fi
+	echo "Installed $dir/$run"
 	case ":$PATH:" in
-	*":$dir:"*) echo "Run: cot-lite" ;;
-	*) echo "$dir is not on your PATH. Add it, or run: $dir/cot-lite" ;;
+	*":$dir:"*)
+		if [ "$run" = cot ] && [ "$(command -v cot)" != "$dir/cot" ]; then
+			echo "You have another cot: $(command -v cot)"
+			run=cot-cli
+		fi
+		echo "Run: $run"
+		;;
+	*) echo "$dir is not on your PATH. Add it, or run: $dir/$run" ;;
 	esac
 }
 

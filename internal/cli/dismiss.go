@@ -47,5 +47,5 @@ func newDismissCmd(a *app, opts *options) *cobra.Command {
 }
 
 func unknownFinding(id string) error {
-	return fmt.Errorf("there is no finding %q here; run cot-lite with the same flags to see the names", id)
+	return fmt.Errorf("there is no finding %q here; run cot with the same flags to see the names", id)
 }

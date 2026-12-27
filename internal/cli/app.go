@@ -34,6 +34,8 @@ type app struct {
 	browse func(io.Reader, io.Writer, browse.Content) error
 	// openURL shows a page in the person's browser.
 	openURL func(url string) error
+	// appCommand is where the full cot app keeps its command, if installed.
+	appCommand string
 }
 
 func newApp(stdin io.Reader, stdout io.Writer) (*app, error) {
@@ -45,14 +47,19 @@ func newApp(stdin io.Reader, stdout io.Writer) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
 	return &app{
 		machine:     machine,
-		memory:      memory.Store{Path: filepath.Join(config, "cot-lite", "memory.json")},
+		memory:      memory.Store{Path: filepath.Join(config, "cot-cli", "memory.json")},
 		stdin:       stdin,
 		interactive: isTerminal(stdin) && isTerminal(stdout),
 		runner:      claudeRunner,
 		browse:      browse.Run,
 		openURL:     openURL,
+		appCommand:  filepath.Join(home, ".cot", "bin", "cot"),
 	}, nil
 }
 

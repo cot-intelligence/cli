@@ -10,13 +10,13 @@ version := `git describe --tags --always --dirty 2>/dev/null || echo dev`
 default:
     @just --list
 
-# Build bin/cot-lite
+# Build bin/cot
 build:
-    go build -trimpath -ldflags "-X github.com/cot-intelligence/cli/internal/buildinfo.version={{version}}" -o bin/cot-lite ./cmd/cot-lite
+    go build -trimpath -ldflags "-X github.com/cot-intelligence/cli/internal/buildinfo.version={{version}}" -o bin/cot ./cmd/cot
 
 # Run cot from source, e.g. `just run version`
 run *args:
-    go run ./cmd/cot-lite {{args}}
+    go run ./cmd/cot {{args}}
 
 # Run the tests with the race detector
 test:
