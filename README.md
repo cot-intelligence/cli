@@ -1,13 +1,53 @@
-# cot CLI
+# cot lite
 
 See how you and your coding agent work together, and what to change. A lightweight, standalone version of [cot](https://github.com/cot-intelligence/cot): one binary, with no collector, background process or account.
 
-`cot` reads the sessions Claude Code has saved on your machine shows what is worth changing in how you work and how the agent works, and fixes it with one key. It never changes a session.
+`cot-lite` reads the sessions Claude Code has saved on your machine, shows what is worth changing in how you work and how the agent works, and fixes it with one key. It never changes a session.
 
 1. **Local checks** count what can be counted, in about a second.
 2. **Your own Claude Code investigates**, if you agree. One agent per area searches your sessions and setup files, then a last one compares what they found.
 3. **`cot` checks their work.** A finding needs quotes that really exist, and a fix that `cot` can make safely.
 4. **It remembers**, so a later run can show whether something got better.
+
+## Install
+
+With [Homebrew](https://brew.sh), on macOS and Linux:
+
+```bash
+brew install cot-intelligence/tap/cot-lite
+```
+
+With the install script, on macOS and Linux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cot-intelligence/cli/main/install.sh | sh
+```
+
+It downloads the latest release, checks it against the published checksums, and puts `cot-lite` in `~/.local/bin`. It needs no `sudo` and changes no other file. Set `COT_LITE_DIR` for another folder, or `COT_LITE_VERSION` for another version:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cot-intelligence/cli/main/install.sh | COT_LITE_DIR=/usr/local/bin COT_LITE_VERSION=0.1.0 sh
+```
+
+With [Go](https://go.dev/dl/) 1.21 or newer, on any system:
+
+```bash
+go install github.com/cot-intelligence/cli/cmd/cot-lite@latest
+```
+
+It ends up in `$(go env GOPATH)/bin`, which must be on your `PATH`.
+
+For Windows without Go, download the zip file from [Releases](https://github.com/cot-intelligence/cli/releases).
+
+| Installed with | Update | Remove |
+|---|---|---|
+| Homebrew | `brew upgrade cot-lite` | `brew uninstall cot-lite` |
+| Install script | Run it again | `rm ~/.local/bin/cot-lite` |
+| Go | Run it again | `rm "$(go env GOPATH)/bin/cot-lite"` |
+
+Undo any fix you no longer want before you remove `cot-lite`, because fixes stay. What it remembers is in the `cot-lite` folder of your user configuration folder.
+
+To let Claude look for more, you also need [Claude Code](https://claude.com/claude-code). Without it you get the local checks.
 
 ## What leaves your machine
 
@@ -18,10 +58,10 @@ The agents can only read, through `cot`'s own tools. They get no shell, files or
 ## Usage
 
 ```bash
-cot
+cot-lite
 ```
 
-`cot` shows what to fix. For the one you select, you see what happens, what the fix changes, and the exact text it adds to which file. **Press Enter to fix it.**
+`cot-lite` shows what to fix. For the one you select, you see what happens, what the fix changes, and the exact text it adds to which file. **Press Enter to fix it.**
 
 | Key | Does |
 |---|---|
@@ -35,9 +75,9 @@ A fix is a rule in `CLAUDE.md`, a slash command, a skill, a permission rule that
 
 Inside a git project, `cot` looks at that project. Anywhere else it looks at everything.
 
-The full [cot](https://github.com/cot-intelligence/cot) app has a command with the same name. If you have both, the first one on your PATH runs, and `cot doctor` lists them.
+The command of the full [cot](https://github.com/cot-intelligence/cot) app is `cot`, so you can have both.
 
-Outside a terminal, `cot` prints a short list, `cot show <name>` prints one finding, and `cot dismiss <name>` hides one.
+Outside a terminal, `cot-lite` prints a short list, `cot-lite show <name>` prints one finding, and `cot-lite dismiss <name>` hides one.
 
 | Flag | Does |
 |---|---|
@@ -76,7 +116,7 @@ These are patterns, not proof. Press `w` to see the places, so you can judge. Wh
 You need Go 1.21 or newer, which fetches the version in `go.mod` by itself, and [Just](https://just.systems). The linter and release tool run through `go run` at pinned versions, so there is nothing else to install.
 
 ```bash
-just build          # bin/cot
+just build          # bin/cot-lite
 just run --global   # run from source
 just check          # everything CI runs
 just snapshot       # release archives in dist/, not published
@@ -85,7 +125,7 @@ just snapshot       # release archives in dist/, not published
 ## Layout
 
 ```
-cmd/cot/              entry point: signals and exit code only
+cmd/cot-lite/         entry point: signals and exit code only
 internal/cli/         commands: flags in, output out
 internal/browse/      the screen: one look, one key
 internal/change/      makes a fix in the person's setup, and undoes it
@@ -112,7 +152,7 @@ To look for something new, add a question or an area in `internal/area`. To coun
 
 ## Releasing
 
-Push a `vX.Y.Z` tag. The release workflow runs the checks, then GoReleaser publishes archives for macOS, Linux and Windows to GitHub Releases.
+Push a `vX.Y.Z` tag. The release workflow runs the checks, then GoReleaser publishes archives for macOS, Linux and Windows to GitHub Releases. `install.sh` and `go install` use the new version at once. The [Homebrew tap](https://github.com/cot-intelligence/homebrew-tap) notices it within about half an hour and prepares a branch; merge that to update Homebrew.
 
 ## License
 

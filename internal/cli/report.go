@@ -11,6 +11,7 @@ import (
 
 	"github.com/cot-intelligence/cli/internal/analysis"
 	"github.com/cot-intelligence/cli/internal/area"
+	"github.com/cot-intelligence/cli/internal/buildinfo"
 	"github.com/cot-intelligence/cli/internal/text"
 	"github.com/cot-intelligence/cli/internal/ui"
 )
@@ -52,15 +53,15 @@ func writeReport(w io.Writer, r *analysis.Report, flags, note string) error {
 	return page.Flush()
 }
 
-// program is how to start this cot. The full app's command has the same name,
-// so a plain "cot" may be a different program.
+// program is how to start this program again, also when it is not on the PATH
+// or another copy of it comes first.
 func program() string {
 	self, err := os.Executable()
 	if err != nil {
-		return "cot"
+		return buildinfo.Name
 	}
-	if first, err := exec.LookPath("cot"); err == nil && sameFile(first, self) {
-		return "cot"
+	if first, err := exec.LookPath(buildinfo.Name); err == nil && sameFile(first, self) {
+		return buildinfo.Name
 	}
 	return shellQuote(self)
 }

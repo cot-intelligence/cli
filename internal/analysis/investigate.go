@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cot-intelligence/cli/internal/area"
+	"github.com/cot-intelligence/cli/internal/change"
 	"github.com/cot-intelligence/cli/internal/finding"
 	"github.com/cot-intelligence/cli/internal/investigate"
 	"github.com/cot-intelligence/cli/internal/library"
@@ -128,6 +129,14 @@ func (s *Study) Complete(m *memory.Memory, known *memory.Scope) {
 		if _, dismissed := m.Dismissed[f.ID]; dismissed || s.outdated(f) || finding.Find(fixed, f.ID) != nil {
 			continue
 		}
+		if f.Fix != nil && f.Fix.Kind == finding.Setting {
+			// A saved rule may be from before cot knew that it does harm.
+			fix := change.Usable(*f.Fix)
+			if change.Check(fix) != nil {
+				continue
+			}
+			f.Fix = &fix
+		}
 		if percent, ok := s.percent(f); ok {
 			f.Trend = known.Track(f.ID, s.now, percent)
 		}
@@ -164,6 +173,14 @@ func (s *Study) fixed(m *memory.Memory, now []finding.Finding) []finding.Finding
 		f := done.Finding
 		if finding.Find(fixed, f.ID) != nil {
 			continue
+		}
+		if f.Fix != nil && f.Fix.Kind == finding.Setting {
+			// A saved rule may be from before cot knew that it does harm.
+			fix := change.Usable(*f.Fix)
+			if change.Check(fix) != nil {
+				continue
+			}
+			f.Fix = &fix
 		}
 		current := finding.Find(now, f.ID)
 		if current == nil && f.Fixed.Before(s.now.AddDate(0, 0, -s.Report.Days)) {

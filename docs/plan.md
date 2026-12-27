@@ -128,7 +128,7 @@ The session row is based on sample files from one machine. The exact setup files
 
 ## Name
 
-**Decided 2026-12-25:** the command is `cot`, the same as the full app's. Most people will install one or the other. For anyone with both, the first on the PATH wins, so `cot doctor` reports when it finds a second `cot`, and the installer never overwrites one.
+**Decided 2026-12-27:** the command is `cot-lite`, so that people can have it next to the full app, whose command is `cot`. Homebrew also has another `cot`. On its screens it is still cot.
 
 ## Project or global
 
@@ -140,12 +140,12 @@ The session row is based on sample files from one machine. The exact setup files
 
 | Command | Does |
 |---|---|
-| `cot` | Show the top behavior, impact and change for you and your agent |
-| `cot progress` | Each change so far, and whether the behavior moved |
-| `cot show <behavior>` | Evidence, and later the exact change. Uses names, not numbers, because numbers shift as new sessions arrive |
-| `cot dismiss <behavior>` | Stop suggesting it |
-| `cot report` | Full report as Markdown or HTML, with secrets masked for sharing |
-| `cot doctor` | What was found and what could not be read |
+| `cot-lite` | Show the top behavior, impact and change for you and your agent |
+| `cot-lite progress` | Each change so far, and whether the behavior moved |
+| `cot-lite show <behavior>` | Evidence, and later the exact change. Uses names, not numbers, because numbers shift as new sessions arrive |
+| `cot-lite dismiss <behavior>` | Stop suggesting it |
+| `cot-lite report` | Full report as Markdown or HTML, with secrets masked for sharing |
+| `cot-lite doctor` | What was found and what could not be read |
 
 Flags: `--since 30d` (default), `--agent`, `--only security`, `--no-ai`, `--json`.
 
@@ -349,7 +349,7 @@ If one line in the project instructions would do, use that instead of any skill.
 ## Code layout
 
 ```
-cmd/cot/              entry point
+cmd/cot-lite/         entry point
 internal/cli/         commands: flags in, output out
 internal/browse/      the screen for going through findings
 internal/ui/          logo, colors and layout
@@ -377,7 +377,7 @@ internal/change/      makes a fix in the setup, and undoes it
 2. **Recommend. Built.** The engine, its areas and memory, plus the starter list of tools and skills. Done when most findings make their owner say "yes, I do that", and the suggested tool fits.
 3. **Change.** Apply and undo, including security guardrails and tailored skills. Done when a change can be applied and reversed exactly, and a tailored skill gets used in later sessions without being asked for.
 4. **Follow up.** `cot progress`. Done when it shows a real behavior moving over a few weeks of use.
-5. **Codex and Cursor**, then the first public release.
+5. **Codex and Cursor.** The first public release no longer waits for this.
 6. **Shared list.** Move the starter list to a public repo that both products read, and grow it.
 
 Speed target: the local results in under 2 seconds with 1 GB of sessions on disk. Milestone 1 takes about 1.3 seconds; looking back a full year takes about 2.4.
@@ -387,4 +387,4 @@ The main risk is findings that feel generic or wrong. Test milestones 1 and 2 on
 ## Open questions
 
 1. **Which findings the agent may add on its own,** and how many sessions they need before they count as a habit.
-2. **Release.** The repo is private and carries cot's AGPL-3.0 license. A public release needs both confirmed. This can wait until milestone 5.
+2. **Release.** Decided 2026-12-27: Homebrew first, with an install script and `go install`. The repo must be public for all three, under cot's AGPL-3.0 license.

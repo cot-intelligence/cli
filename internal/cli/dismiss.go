@@ -33,7 +33,7 @@ func newDismissCmd(a *app, opts *options) *cobra.Command {
 					return unknownFinding(id)
 				}
 				m.Dismissed[id] = time.Now()
-				message = id + " will not be shown again. Undo with: cot dismiss --undo " + id
+				message = id + " will not be shown again. Undo with: " + program() + " dismiss --undo " + id
 			}
 			if err := a.memory.Save(m); err != nil {
 				return err
@@ -47,5 +47,5 @@ func newDismissCmd(a *app, opts *options) *cobra.Command {
 }
 
 func unknownFinding(id string) error {
-	return fmt.Errorf("there is no finding %q here; run cot with the same flags to see the names", id)
+	return fmt.Errorf("there is no finding %q here; run cot-lite with the same flags to see the names", id)
 }

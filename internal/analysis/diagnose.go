@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/cot-intelligence/cli/internal/buildinfo"
 	"github.com/cot-intelligence/cli/internal/text"
 )
 
@@ -15,7 +16,7 @@ type Diagnosis struct {
 	Skills int           `json:"skills"`
 	// Unreadable lists session files with a problem.
 	Unreadable []Unreadable `json:"unreadable"`
-	// Commands lists every cot on the PATH. The first one is the one that runs.
+	// Commands lists every cot-lite on the PATH. The first one is the one that runs.
 	Commands []string `json:"commands"`
 }
 
@@ -34,7 +35,7 @@ type Unreadable struct {
 
 // Diagnose checks every installed agent, and the sessions of the last days.
 func (m Machine) Diagnose(ctx context.Context, days int) (*Diagnosis, error) {
-	d := &Diagnosis{Unreadable: []Unreadable{}, Commands: commandsNamed("cot", m.SearchPath)}
+	d := &Diagnosis{Unreadable: []Unreadable{}, Commands: commandsNamed(buildinfo.Name, m.SearchPath)}
 	for _, source := range m.sources() {
 		refs, err := source.Discover(ctx)
 		if err != nil {

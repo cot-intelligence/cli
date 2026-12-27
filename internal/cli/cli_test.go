@@ -211,7 +211,7 @@ func TestDoctor(t *testing.T) {
 }
 
 func TestVersion(t *testing.T) {
-	wantContains(t, newMachine(t).mustRun("version"), "cot dev")
+	wantContains(t, newMachine(t).mustRun("version"), "cot-lite dev")
 }
 
 func TestMistakes(t *testing.T) {

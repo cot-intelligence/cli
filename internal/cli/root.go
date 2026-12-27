@@ -11,6 +11,7 @@ import (
 	"charm.land/fang/v2"
 	"github.com/spf13/cobra"
 
+	"github.com/cot-intelligence/cli/internal/buildinfo"
 	"github.com/cot-intelligence/cli/internal/ui"
 )
 
@@ -51,7 +52,7 @@ func asksForHelp(args []string) bool {
 func newRootCmd(a *app) *cobra.Command {
 	opts := &options{}
 	cmd := &cobra.Command{
-		Use:   "cot",
+		Use:   buildinfo.Name,
 		Short: "See how you and your coding agent work, and what to change",
 		Long: `cot reads the sessions your coding agent has saved on this machine and shows
 what is worth changing, in how you work and how the agent works.
@@ -59,8 +60,8 @@ what is worth changing, in how you work and how the agent works.
 Local checks come first. Then your own Claude Code investigates, if you agree.
 Inside a git project cot looks at that project, and anywhere else at everything.
 It never changes a session.`,
-		Example: `cot --global
-cot show long-output --since 7d`,
+		Example: `cot-lite --global
+cot-lite show long-output --since 7d`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return a.analyze(cmd, opts)

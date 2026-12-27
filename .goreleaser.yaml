@@ -1,10 +1,10 @@
 version: 2
 
-project_name: cot-cli
+project_name: cot-lite
 
 builds:
-  - main: ./cmd/cot
-    binary: cot
+  - main: ./cmd/cot-lite
+    binary: cot-lite
     env:
       - CGO_ENABLED=0
     goos: [darwin, linux, windows]
@@ -20,6 +20,8 @@ builds:
 
 archives:
   - formats: [tar.gz]
+    # install.sh and the Homebrew tap rely on these names.
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
       - goos: windows
         formats: [zip]

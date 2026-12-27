@@ -14,7 +14,7 @@ func newVersionCmd() *cobra.Command {
 		Short: "Print the version of this binary",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, err := fmt.Fprintln(cmd.OutOrStdout(), "cot", buildinfo.String())
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), buildinfo.Name, buildinfo.String())
 			return err
 		},
 	}

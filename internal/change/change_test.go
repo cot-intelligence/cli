@@ -247,8 +247,8 @@ func TestUntrustedFixesAreRefused(t *testing.T) {
 
 // TestRulesThatWork is based on a trial with Claude Code 2.1.347.
 func TestRulesThatWork(t *testing.T) {
-	got := change.Usable(finding.Fix{Kind: finding.Setting, Deny: []string{"Bash(git push*--force*)", "Bash(grep*.env*)", "Read(**/.env)", "Bash(git *commit*--no-verify*)"}})
-	if want := []string{"Bash(git *push*--force*)", "Read(**/.env)", "Bash(git *commit*--no-verify*)"}; !slices.Equal(got.Deny, want) {
+	got := change.Usable(finding.Fix{Kind: finding.Setting, Deny: []string{"Bash(git push*--force*)", "Bash(grep*.env*)", "Read(**/.env)", "Bash(git *commit*--no-verify*)", "Bash(git *commit*-n *)", "Bash(git commit* -n)", "Bash(git *push*-f*)"}})
+	if want := []string{"Bash(git *push*--force*)", "Read(**/.env)", "Bash(git *commit*--no-verify*)", "Bash(git *push* -f*)"}; !slices.Equal(got.Deny, want) {
 		t.Errorf("got %q, want %q", got.Deny, want)
 	}
 }

@@ -54,7 +54,7 @@ func writeDiagnosis(w io.Writer, d *analysis.Diagnosis) error {
 	}
 	if len(d.Commands) > 1 {
 		page.Space()
-		c.Title("More than one cot is on your PATH. The first one runs:")
+		c.Title("More than one cot-lite is on your PATH. The first one runs:")
 		for _, path := range d.Commands {
 			c.Text(path)
 		}

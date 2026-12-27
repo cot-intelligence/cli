@@ -79,6 +79,12 @@ var (
 	// rules for Read to them, while a rule such as "Bash(grep*.env*)" would also
 	// stop a search for "process.env".
 	readRule = regexp.MustCompile(`^Bash\((?:cat|head|tail|less|more|bat|grep|rg|awk|sed|find|ls|echo)\b`)
+	// countRule is about "-n", which skips the hooks of a commit but is a count
+	// nearly everywhere else, as in "git log commit-fix -n 5".
+	countRule = regexp.MustCompile(`^Bash\(git .*[* ]-n\b`)
+	// gluedFlag is a short flag that would also match the end of a word, as
+	// "*-f*" does in "half-finished".
+	gluedFlag = regexp.MustCompile(`^(Bash\(git .*)\*-([A-Za-z](?:[ *]|\)$))`)
 )
 
 // usableRules leaves out rules that do harm, and widens those for git, which
@@ -86,9 +92,11 @@ var (
 func usableRules(rules []string) []string {
 	var usable []string
 	for _, rule := range rules {
-		if !readRule.MatchString(rule) {
-			usable = append(usable, gitRule.ReplaceAllString(rule, "Bash(git *$1"))
+		if readRule.MatchString(rule) || countRule.MatchString(rule) {
+			continue
 		}
+		rule = gluedFlag.ReplaceAllString(rule, "$1* -$2")
+		usable = append(usable, gitRule.ReplaceAllString(rule, "Bash(git *$1"))
 	}
 	return usable
 }
