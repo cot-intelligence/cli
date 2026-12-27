@@ -9,6 +9,7 @@ Guidance for AI coding agents working in `github.com/cot-intelligence/cli`. See 
 - Anything that may quote a session goes through `internal/redact` in the package that produces it, so that callers get text that is safe to show. `behavior.Analyze`, `library` and `investigate` do this.
 - Agents judge, code verifies. Whatever an agent returns is untrusted: check it in `internal/investigate` before it is shown or saved. An agent can never remove a local security finding.
 - Nothing is shown before it was challenged. `investigate.Area` ends with that step, so do not add a way around it. In doubt a finding goes, except for a danger: that stays with the doubt, unless a quote that exists speaks against it.
+- One opinion neither shows a finding nor takes it away: `settle.go` keeps count, over runs. So nothing else may drop one on the word of a single agent.
 - What code can tell, an agent does not have to: give it as a fact in `challenge.go`. Count conversations (`Session.Conversation`), not sessions, or a fork makes a habit out of one occasion.
 - The investigating agent gets `cot`'s read-only tools and nothing else. Never add a tool that writes, runs or fetches.
 - Tests never start a real agent. Use a fake `investigate.Runner`.

@@ -33,9 +33,17 @@ const questions = `Ask of each finding:
 
 Then rule on each:
 - holds: it passes all five.
-- reworded: it is real and the fix ends it, but the title or impact says more than the places show. Give a title of at most 9 words and an impact of at most 20 that are exactly right.
+- reworded: it is real and the fix ends it, but the title or impact says more than the places show, or some places do not fit while at least two separate occasions do. Give a title of at most 9 words and an impact of at most 20 that are exactly right.
 - refuted: it fails one. Name the question in doubt. When you are not sure, it is refuted.
-For each, give the reason in one plain sentence of at most 30 words, written to the person as "you". Say what happened in the sessions, not what you did or searched, and leave out the names and numbers of sources and entries. If you refute a finding, quote the place that speaks against it word for word, if there is one, with its source and entry.
+`
+
+// repairs lets the skeptic keep a real finding whose fix is off. Another
+// opinion follows on what it makes of it.
+const repairs = `- repaired: it passes the first four, but the fix goes too far, misses the point, or clashes with the setup. Do not refute it for that alone: give a fix that ends exactly this behavior, and a title and impact as for reworded that fit the fix. Never repair a finding that fails one of the first four.
+    fix: about is what is different afterwards, in at most 14 words. where is "global" or a project name. The kinds:
+`
+
+const closing = `For each, give the reason in one plain sentence of at most 30 words, written to the person as "you". Say what happened in the sessions, not what you did or searched, and leave out the names and numbers of sources and entries. If you refute a finding, quote the place that speaks against it word for word, if there is one, with its source and entry.
 `
 
 // ruling is what the skeptical agent says about one finding.
@@ -49,11 +57,14 @@ type ruling struct {
 	Source string `json:"source"`
 	Entry  int    `json:"entry"`
 	Quote  string `json:"quote"`
+	// Fix is the better one of a repaired finding.
+	Fix *proposal `json:"fix"`
 }
 
 const (
 	holds    = "holds"
 	reworded = "reworded"
+	repaired = "repaired"
 	refuted  = "refuted"
 )
 
@@ -66,24 +77,34 @@ var sourceNames = regexp.MustCompile(`\s*\((?:[^()]*\bs[0-9a-f]{8}\b[^()]*|#\d+[
 
 const unconfirmed = "It could not be confirmed."
 
-// challenge has another agent try to disprove what was found in an area, and
-// what the local checks saw there. Only what holds is left, with one exception:
-// a danger stays, along with the doubt, unless the doubt has a quote to show.
-func challenge(ctx context.Context, runner Runner, a area.Area, in Input, r Result) (Result, float64, error) {
-	subjects := slices.Clone(r.Findings)
-	for _, lead := range in.Local {
-		rejected := slices.ContainsFunc(r.Rejected, func(x Rejection) bool { return x.ID == lead.ID })
-		if lead.Area == a.ID && !rejected && !hasID(subjects, lead.ID) {
-			subjects = append(subjects, lead)
+// toChallenge returns what needs an opinion in a run: what was found, what the
+// local checks saw, and what was found earlier but not mentioned now. The agent
+// may just have looked elsewhere.
+func toChallenge(a area.Area, in Input, found Result) []finding.Finding {
+	subjects := slices.Clone(found.Findings)
+	add := func(list []finding.Finding) {
+		for _, f := range list {
+			if f.Area == a.ID && !found.rejected(f.ID) && !hasID(subjects, f.ID) {
+				subjects = append(subjects, f)
+			}
 		}
 	}
+	add(slices.DeleteFunc(slices.Clone(in.Before.Findings), func(f finding.Finding) bool { return slices.Contains(in.Done, f.ID) }))
+	add(in.Local)
+	return subjects
+}
+
+// challenge has another agent try to disprove the subjects. It returns r with
+// only what holds, with one exception: a danger stays, along with the doubt,
+// unless the doubt has a quote to show. With repair, it may correct a fix.
+func challenge(ctx context.Context, runner Runner, a area.Area, in Input, r Result, subjects []finding.Finding, repair bool) (Result, float64, error) {
 	if len(subjects) == 0 {
 		return r, 0, nil
 	}
 	about := "challenging " + text.Count(len(subjects), "finding")
 	in.doing(about)
 	reply, err := runner.Run(ctx, Task{
-		System: skeptic, Prompt: challengePrompt(in, subjects), Schema: challengeSchema(subjects),
+		System: skeptic, Prompt: challengePrompt(a, in, subjects, repair), Schema: challengeSchema(a, subjects, repair),
 		Doing: func(what string) { in.doing("challenging: " + what) },
 	})
 	if err != nil {
@@ -100,10 +121,19 @@ func challenge(ctx context.Context, runner Runner, a area.Area, in Input, r Resu
 	for _, f := range subjects {
 		i := slices.IndexFunc(answer.Rulings, func(x ruling) bool { return x.ID == f.ID })
 		said := ruling{Reason: unconfirmed}
-		if i >= 0 && slices.Contains([]string{holds, reworded, refuted}, answer.Rulings[i].Ruling) {
+		if i >= 0 && slices.Contains([]string{holds, reworded, repaired, refuted}, answer.Rulings[i].Ruling) {
 			said = answer.Rulings[i]
 		}
 		said.Reason = redact.Line(sourceNames.ReplaceAllString(said.Reason, ""), maxReason)
+		if said.Ruling == repaired {
+			// What was found before is settled as it is, or not at all.
+			known := hasID(in.Before.Findings, f.ID)
+			if fix := checkFix(a, in, said.Fix, f.Evidence); repair && !known && f.Investigated && fix != nil {
+				f.Fix, said.Ruling = fix, reworded
+			} else {
+				said.Ruling, said.Doubt = refuted, "fix"
+			}
+		}
 		if lead := finding.Find(in.Local, f.ID); lead != nil {
 			kept.ruleOnLead(f, *lead, said)
 		} else {
@@ -159,7 +189,7 @@ func (r *Result) ruleOnLead(f, lead finding.Finding, said ruling) {
 	}
 }
 
-func challengePrompt(in Input, subjects []finding.Finding) string {
+func challengePrompt(a area.Area, in Input, subjects []finding.Finding, repair bool) string {
 	var b strings.Builder
 	b.WriteString("Try to prove these findings wrong.\n\n")
 	for _, f := range subjects {
@@ -182,6 +212,13 @@ func challengePrompt(in Input, subjects []finding.Finding) string {
 		b.WriteString("\n")
 	}
 	b.WriteString(questions)
+	if repair {
+		b.WriteString(repairs)
+		for _, k := range a.Fixes {
+			b.WriteString("    " + fixHelp[k] + "\n")
+		}
+	}
+	b.WriteString(closing)
 	return b.String()
 }
 
@@ -226,19 +263,24 @@ func times(n int) string {
 	return text.Count(n, "time")
 }
 
-func challengeSchema(subjects []finding.Finding) json.RawMessage {
+func challengeSchema(a area.Area, subjects []finding.Finding, repair bool) json.RawMessage {
 	str := object{"type": "string"}
+	properties := object{
+		"id":     object{"type": "string", "enum": idsOf(subjects)},
+		"ruling": object{"type": "string", "enum": []string{holds, reworded, refuted}},
+		"doubt":  object{"type": "string", "enum": []string{"true", "habit", "wanted", "harm", "fix"}},
+		"reason": str, "title": str, "impact": str,
+		"source": str, "entry": object{"type": "integer"}, "quote": str,
+	}
+	if repair {
+		properties["ruling"] = object{"type": "string", "enum": []string{holds, reworded, repaired, refuted}}
+		properties["fix"] = fixSchema(a)
+	}
 	return mustJSON(object{
 		"type": "object", "required": []string{"rulings"}, "additionalProperties": false,
 		"properties": object{"rulings": object{"type": "array", "minItems": len(subjects), "items": object{
 			"type": "object", "required": []string{"id", "ruling", "reason"}, "additionalProperties": false,
-			"properties": object{
-				"id":     object{"type": "string", "enum": idsOf(subjects)},
-				"ruling": object{"type": "string", "enum": []string{holds, reworded, refuted}},
-				"doubt":  object{"type": "string", "enum": []string{"true", "habit", "wanted", "harm", "fix"}},
-				"reason": str, "title": str, "impact": str,
-				"source": str, "entry": object{"type": "integer"}, "quote": str,
-			},
+			"properties": properties,
 		}}},
 	})
 }

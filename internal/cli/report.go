@@ -44,7 +44,7 @@ func writeReport(w io.Writer, r *analysis.Report, flags, note string) error {
 		page.Space()
 		c.Command("See one:", program()+" show <name>"+flags)
 	}
-	for _, s := range []string{failures(r), leftOut(r), note, unreadable(r)} {
+	for _, s := range []string{failures(r), waiting(r), leftOut(r), note, unreadable(r)} {
 		if s != "" {
 			page.Space()
 			c.Dim(s)
@@ -89,6 +89,14 @@ func failures(r *analysis.Report) string {
 		return ""
 	}
 	return "Not investigated this time: " + strings.Join(failed, "; ") + "."
+}
+
+// waiting says that there is more to come.
+func waiting(r *analysis.Report) string {
+	if len(r.Waiting) == 0 {
+		return ""
+	}
+	return text.Count(len(r.Waiting), "more finding") + " held up once. The next time you start cot, they get a second look."
 }
 
 // leftOut says that some findings are missing on purpose.

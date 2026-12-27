@@ -3,7 +3,6 @@ package memory_test
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -70,22 +69,19 @@ func TestTrack(t *testing.T) {
 	}
 }
 
-func TestSecurityFindingsAreNotForgotten(t *testing.T) {
+func TestWhatIsGoneIsStillMeasured(t *testing.T) {
 	m, err := memory.Store{Path: filepath.Join(t.TempDir(), "m")}.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := m.Scope("", 30)
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	found := func(findings ...finding.Finding) investigate.Result { return investigate.Result{Findings: findings} }
-	s.Replace("security", at, found(finding.Finding{ID: "force-push", Security: true}, finding.Finding{ID: "minor"}))
-	s.Replace("security", at, found(finding.Finding{ID: "key-shown", Security: true}))
-
-	var ids []string
-	for _, f := range s.Areas["security"].Result.Findings {
-		ids = append(ids, f.ID)
-	}
-	if !slices.Equal(ids, []string{"key-shown", "force-push"}) {
-		t.Errorf("got %v, want the new finding and the old security one", ids)
+	measure := &finding.Measure{Pattern: "commit"}
+	s.Replace("patterns", time.Now(), investigate.Result{Findings: []finding.Finding{
+		{ID: "shown", Measure: measure, Challenge: &finding.Challenge{Passed: 2}},
+		{ID: "waiting", Measure: measure, Challenge: &finding.Challenge{Passed: 1}},
+	}})
+	s.Replace("patterns", time.Now(), investigate.Result{})
+	if _, ok := s.Past["shown"]; !ok || len(s.Past) != 1 {
+		t.Errorf("past = %v, want only what was shown", s.Past)
 	}
 }

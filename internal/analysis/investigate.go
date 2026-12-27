@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -21,17 +22,50 @@ const enoughNew = 20
 // atOnce is how many areas are investigated at the same time.
 const atOnce = 4
 
-// Due returns the areas that have not been investigated, or not since a fair
-// amount of new material came in. With fresh set, it returns all of them.
-func (s *Study) Due(known *memory.Scope, fresh bool) []area.Area {
-	var due []area.Area
+// Look is an area to study in this run.
+type Look struct {
+	area.Area
+	// Again is set if it only takes a second opinion on what was found before.
+	Again bool
+}
+
+// Due returns the areas to study: those never studied or with much that is new,
+// and those with findings that need another opinion.
+func (s *Study) Due(m *memory.Memory, known *memory.Scope, fresh bool) []Look {
+	var due []Look
+	done := s.done(m)
 	for _, a := range area.All {
 		last := known.Areas[a.ID]
 		if fresh || !last.Usable() || s.messagesSince(last.At) >= enoughNew {
-			due = append(due, a)
+			due = append(due, Look{Area: a})
+		} else if slices.ContainsFunc(s.current(last.Result).Open(), func(id string) bool { return !slices.Contains(done, id) }) {
+			due = append(due, Look{Area: a, Again: true})
 		}
 	}
 	return due
+}
+
+// done returns the IDs of findings that the person has dealt with.
+func (s *Study) done(m *memory.Memory) []string {
+	done := slices.Collect(maps.Keys(m.Dismissed))
+	for _, f := range m.FixedIn(s.Report.Project) {
+		done = append(done, f.Finding.ID)
+	}
+	return done
+}
+
+// current leaves out what is only about sessions from before the period, and
+// checks that do not count anything anymore.
+func (s *Study) current(r investigate.Result) investigate.Result {
+	r.Findings = slices.DeleteFunc(slices.Clone(r.Findings), s.outdated)
+	leads := map[string]finding.Challenge{}
+	for id, c := range r.Leads {
+		if finding.Find(s.Report.Findings, id) != nil {
+			leads[id] = c
+		}
+	}
+	r.Leads = leads
+	return r
 }
 
 func (s *Study) messagesSince(at time.Time) int {
@@ -55,7 +89,7 @@ type Watch struct {
 
 // Investigate has agents study the given areas and records what they find. One
 // area that fails does not stop the others; the report says why it is missing.
-func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *memory.Memory, known *memory.Scope, areas []area.Area, watch Watch) error {
+func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *memory.Memory, known *memory.Scope, areas []Look, watch Watch) error {
 	local := s.Report.Findings
 	var (
 		mu       sync.Mutex
@@ -70,11 +104,28 @@ func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *m
 		fixed = append(fixed, f.Finding)
 	}
 	for _, a := range areas {
-		in := investigate.Input{Library: s.Library, Local: local, Known: before[a.ID].Findings, SetAside: before[a.ID].Rejected, Fixed: fixed, Projects: s.projects, Doing: func(what string) { watch.Doing(a, what) }}
+		in := investigate.Input{Library: s.Library, Local: local, Before: s.current(before[a.ID]), Done: s.done(m), Fixed: fixed, Projects: s.projects, Doing: func(what string) { watch.Doing(a.Area, what) }}
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			result, cost, err := investigate.Area(ctx, runner, a, in)
+			mu.Lock()
+			look, at := investigate.Area, s.now
+			if a.Again {
+				// What is new since then still has to be looked at.
+				look, at = investigate.Again, known.Areas[a.ID].At
+			}
+			first := !known.Areas[a.ID].Usable()
+			mu.Unlock()
+			result, cost, err := look(ctx, runner, a.Area, in)
+			if err == nil && first && len(result.Open()) > 0 {
+				// The person is new here, so do not make them come back for the
+				// second opinion. If it fails, it can still wait.
+				in.Before = result
+				settled, more, againErr := investigate.Again(ctx, runner, a.Area, in)
+				if cost += more; againErr == nil {
+					result = settled
+				}
+			}
 
 			mu.Lock()
 			defer mu.Unlock()
@@ -82,10 +133,10 @@ func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *m
 			if err != nil {
 				failures[a.ID] = err.Error()
 			} else {
-				known.Replace(a.ID, s.now, result)
+				known.Replace(a.ID, at, result)
 			}
 			if ctx.Err() == nil {
-				watch.Done(a, result, err)
+				watch.Done(a.Area, result, err)
 			}
 		})
 	}
@@ -100,7 +151,7 @@ func (s *Study) Investigate(ctx context.Context, runner investigate.Runner, m *m
 		return nil
 	}
 
-	findings, _ := investigate.Combine(local, results(known))
+	findings := investigate.Combine(local, results(known)).Findings
 	if len(findings) < 2 {
 		return nil
 	}
@@ -127,9 +178,12 @@ func results(known *memory.Scope) map[string]investigate.Result {
 // Complete adds what is known from investigations to the report.
 func (s *Study) Complete(m *memory.Memory, known *memory.Scope) {
 	r := s.Report
-	findings, checked := investigate.Combine(r.Findings, results(known))
-	ranked, weak := known.Verdict.Apply(findings)
-	r.SetAside = append(checked, weak...)
+	all := investigate.Combine(r.Findings, results(known))
+	findings := all.Findings
+	ranked := known.Verdict.Apply(findings)
+	r.SetAside = all.SetAside
+	done := s.done(m)
+	r.Waiting = slices.DeleteFunc(all.Waiting, func(x investigate.Rejection) bool { return slices.Contains(done, x.ID) })
 
 	fixed := s.fixed(m, findings)
 	r.Findings = []finding.Finding{}

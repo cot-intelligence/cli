@@ -15,8 +15,6 @@ import (
 // Verdict is how the lead agent puts the findings of all areas together.
 type Verdict struct {
 	Ranked []Ranked `json:"ranked"`
-	// Dropped are findings that turned out weak next to the others.
-	Dropped []Rejection `json:"dropped"`
 }
 
 // Ranked is a finding, most useful first, with others that say the same.
@@ -25,8 +23,9 @@ type Ranked struct {
 	SameAs []string `json:"same_as"`
 }
 
-// Judge has an agent compare the findings of all areas. It can only order,
-// join and drop them, so it cannot add anything that was not checked.
+// Judge has an agent compare the findings of all areas. It can only order
+// and join them: what is shown held up more than once, so the opinion of one more
+// agent does not take it away.
 func Judge(ctx context.Context, runner Runner, findings []finding.Finding) (Verdict, float64, error) {
 	var b strings.Builder
 	b.WriteString("Several agents each studied one area. Put their findings together for the person, who will act on only one or two.\n\n")
@@ -37,21 +36,16 @@ func Judge(ctx context.Context, runner Runner, findings []finding.Finding) (Verd
 		}
 	}
 	b.WriteString(`
-- ranked: every finding worth telling, most useful first. Useful means that it happens often, costs the person something real, and has a fix that ends it. If several findings describe the same behavior, or their fixes overlap or contradict each other, rank the best one and list the others in its same_as. Never drop a finding because another one covers it: that is what same_as is for.
-- dropped: findings that are trivial, contradict the material or would not help, with the reason. Check a doubtful one with the tools first.
+- ranked: every finding, most useful first. Useful means that it happens often, costs the person something real, and has a fix that ends it. If several findings describe the same behavior, or their fixes overlap or contradict each other, rank the best one and list the others in its same_as.
 Use only the IDs above, each once.`)
 
 	ids := object{"type": "string", "enum": idsOf(findings)}
 	reply, err := runner.Run(ctx, Task{System: system, Prompt: b.String(), Schema: mustJSON(object{
-		"type": "object", "required": []string{"ranked", "dropped"}, "additionalProperties": false,
+		"type": "object", "required": []string{"ranked"}, "additionalProperties": false,
 		"properties": object{
 			"ranked": object{"type": "array", "items": object{
 				"type": "object", "required": []string{"id", "same_as"}, "additionalProperties": false,
 				"properties": object{"id": ids, "same_as": object{"type": "array", "items": ids}},
-			}},
-			"dropped": object{"type": "array", "items": object{
-				"type": "object", "required": []string{"id", "reason"}, "additionalProperties": false,
-				"properties": object{"id": ids, "reason": object{"type": "string"}},
 			}},
 		},
 	})})
@@ -61,9 +55,6 @@ Use only the IDs above, each once.`)
 	var v Verdict
 	if err := json.Unmarshal(reply.Output, &v); err != nil {
 		return Verdict{}, reply.CostUSD, fmt.Errorf("the agent's answer could not be read: %w", err)
-	}
-	for i := range v.Dropped {
-		v.Dropped[i].Reason = redact.Line(v.Dropped[i].Reason, maxSentence)
 	}
 	return v, reply.CostUSD, nil
 }
@@ -76,14 +67,38 @@ func idsOf(findings []finding.Finding) []string {
 	return ids
 }
 
+// Combined is what all areas together have to say.
+type Combined struct {
+	Findings []finding.Finding
+	// SetAside did not hold up.
+	SetAside []Rejection
+	// Waiting held up once, and is shown once it does so again.
+	Waiting []Rejection
+}
+
 // Combine joins local findings with those of the areas, whose results are
 // keyed by area ID. An investigated finding replaces the lead it came from.
-func Combine(local []finding.Finding, results map[string]Result) (findings []finding.Finding, setAside []Rejection) {
+func Combine(local []finding.Finding, results map[string]Result) Combined {
+	var findings []finding.Finding
+	var setAside, waiting []Rejection
 	rejected := map[string]bool{}
 	doubts := map[string]finding.Challenge{}
 	for _, a := range area.All {
 		r := results[a.ID]
 		for _, f := range r.Findings {
+			if c := f.Challenge; c != nil && !c.Doubt && !c.Established() {
+				if finding.Find(local, f.ID) != nil {
+					continue // until then, the local check speaks for itself
+				}
+				if !f.Security {
+					waiting = append(waiting, Rejection{ID: f.ID, Title: f.Title, Reason: "It held up once so far. " + c.Reason})
+					continue
+				}
+				f.Challenge = &finding.Challenge{Reason: "It held up in one run so far.", Doubt: true}
+			}
+			if r.rejected(f.ID) {
+				continue // left out below
+			}
 			if hasID(findings, f.ID) {
 				f.ID += "-" + a.ID
 			}
@@ -131,21 +146,16 @@ func Combine(local []finding.Finding, results map[string]Result) (findings []fin
 			findings = append(findings, f)
 		}
 	}
-	return findings, setAside
+	return Combined{Findings: findings, SetAside: setAside, Waiting: waiting}
 }
 
 // Apply orders findings by a verdict. Security findings come first, and stay
 // unless the fix of another security finding covers theirs.
-// What a local check counted is only left out when another finding says the same.
-// Findings the verdict does not mention follow at the end, so none is lost
-// without a reason.
-func (v Verdict) Apply(findings []finding.Finding) (ranked []finding.Finding, setAside []Rejection) {
+// Only what says the same as another finding is left out. What the verdict does
+// not mention follows at the end.
+func (v Verdict) Apply(findings []finding.Finding) (ranked []finding.Finding) {
 	place := map[string]int{}
 	gone := map[string]bool{}
-	security := func(id string) bool {
-		f := finding.Find(findings, id)
-		return f != nil && f.Security
-	}
 	// A danger may only go if what stays also takes care of it.
 	covered := func(id, by string) bool {
 		f, kept := finding.Find(findings, id), finding.Find(findings, by)
@@ -161,13 +171,6 @@ func (v Verdict) Apply(findings []finding.Finding) (ranked []finding.Finding, se
 			if _, own := place[same]; !own && covered(same, r.ID) && hasID(findings, r.ID) {
 				gone[same] = true
 			}
-		}
-	}
-	for _, d := range v.Dropped {
-		if _, own := place[d.ID]; !own && !security(d.ID) && area.OfCheck(d.ID) == "" && !gone[d.ID] && hasID(findings, d.ID) {
-			gone[d.ID] = true
-			d.Title = finding.Find(findings, d.ID).Title
-			setAside = append(setAside, d)
 		}
 	}
 	for _, f := range findings {
@@ -186,5 +189,5 @@ func (v Verdict) Apply(findings []finding.Finding) (ranked []finding.Finding, se
 		return len(v.Ranked)
 	}
 	slices.SortStableFunc(ranked, func(a, b finding.Finding) int { return order(a) - order(b) })
-	return ranked, setAside
+	return ranked
 }

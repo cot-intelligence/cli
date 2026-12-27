@@ -78,12 +78,12 @@ func TestLocalChecksAreChallengedToo(t *testing.T) {
 	}
 
 	r, _ := challengeWith(t, "patterns", noFindings, refute("go-aheads"), aheads)
-	if got, setAside := investigate.Combine([]finding.Finding{aheads}, map[string]investigate.Result{"patterns": r}); len(got) != 0 || len(setAside) != 1 {
-		t.Errorf("findings = %+v, set aside = %+v", got, setAside)
+	if c := investigate.Combine([]finding.Finding{aheads}, map[string]investigate.Result{"patterns": r}); len(c.Findings) != 0 || len(c.SetAside) != 1 {
+		t.Errorf("findings = %+v, set aside = %+v", c.Findings, c.SetAside)
 	}
 
 	r, _ = challengeWith(t, "security", noFindings, refute("secret-read"), secret)
-	got, _ := investigate.Combine([]finding.Finding{secret}, map[string]investigate.Result{"security": r})
+	got := investigate.Combine([]finding.Finding{secret}, map[string]investigate.Result{"security": r}).Findings
 	if len(got) != 1 || got[0].Challenge == nil || !got[0].Challenge.Doubt {
 		t.Errorf("a counted danger stays, with the doubt: %+v", got)
 	}
@@ -109,7 +109,8 @@ func TestANarrowedLeadThatFails(t *testing.T) {
 		{"a danger that was wanted", "wanted", danger, "You asked for it."},
 	} {
 		r, _ := challengeWith(t, "patterns", answer, `{"rulings":[{"id":"go-aheads","ruling":"refuted","doubt":"`+tt.doubt+`","reason":"You asked for it."}]}`, tt.lead)
-		got, setAside := investigate.Combine([]finding.Finding{tt.lead}, map[string]investigate.Result{"patterns": r})
+		c := investigate.Combine([]finding.Finding{tt.lead}, map[string]investigate.Result{"patterns": r})
+		got, setAside := c.Findings, c.SetAside
 		if tt.want == "" {
 			if len(got) != 0 || len(setAside) != 1 {
 				t.Errorf("%s: want it left out: %+v", tt.name, got)
@@ -125,11 +126,11 @@ func TestANarrowedLeadThatFails(t *testing.T) {
 // TestNothingIsShownUnchallenged covers results that were saved without it.
 func TestNothingIsShownUnchallenged(t *testing.T) {
 	lead := finding.Finding{ID: "go-aheads", Area: "patterns", Sessions: 7, Counted: true}
-	got, _ := investigate.Combine([]finding.Finding{lead}, map[string]investigate.Result{"patterns": {}})
+	got := investigate.Combine([]finding.Finding{lead}, map[string]investigate.Result{"patterns": {}}).Findings
 	if got[0].Challenge == nil || !got[0].Challenge.Doubt {
 		t.Errorf("got %+v", got[0])
 	}
-	if got, _ = investigate.Combine([]finding.Finding{lead}, nil); got[0].Challenge != nil {
+	if got = investigate.Combine([]finding.Finding{lead}, nil).Findings; got[0].Challenge != nil {
 		t.Error("without an investigation there is nothing to say")
 	}
 }
@@ -153,7 +154,7 @@ func TestSetAsideIsNotFoundAgain(t *testing.T) {
 	l, _, _ := material()
 	runner := &answers{output: noFindings}
 	_, _, err := investigate.Area(t.Context(), runner, areaByID(t, "patterns"), investigate.Input{
-		Library: l, SetAside: []investigate.Rejection{{ID: "x", Title: "You ask to commit.", Reason: "It is one conversation."}},
+		Library: l, Before: investigate.Result{Rejected: []investigate.Rejection{{ID: "x", Title: "You ask to commit.", Reason: "It is one conversation."}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +177,7 @@ func TestReasonsAreForThePerson(t *testing.T) {
 func TestAFactKeepsItsDoubt(t *testing.T) {
 	skills := finding.Finding{ID: "unused-skills", Area: "skills", Title: "Unused.", Counted: true}
 	r, _ := challengeWith(t, "skills", `{"findings":[],"rejected_leads":[{"id":"unused-skills","reason":"You keep them on purpose."}]}`, "", skills)
-	got, _ := investigate.Combine([]finding.Finding{skills}, map[string]investigate.Result{"skills": r})
+	got := investigate.Combine([]finding.Finding{skills}, map[string]investigate.Result{"skills": r}).Findings
 	if len(got) != 1 || got[0].Challenge == nil || !got[0].Challenge.Doubt {
 		t.Errorf("got %+v", got)
 	}
@@ -185,8 +186,40 @@ func TestAFactKeepsItsDoubt(t *testing.T) {
 func TestALeadWithoutRulingIsNotCertain(t *testing.T) {
 	aheads := finding.Finding{ID: "go-aheads", Area: "patterns", Title: "You say go on.", Sessions: 7, Counted: true}
 	r, _ := challengeWith(t, "patterns", noFindings, `{"rulings":[]}`, aheads)
-	got, _ := investigate.Combine([]finding.Finding{aheads}, map[string]investigate.Result{"patterns": r})
+	got := investigate.Combine([]finding.Finding{aheads}, map[string]investigate.Result{"patterns": r}).Findings
 	if len(got) != 1 || got[0].Challenge == nil || !got[0].Challenge.Doubt {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// TestARealFindingIsRepaired: a finding is not lost because its fix is off. The
+// new fix is checked like any other, and still needs a second opinion.
+func TestARealFindingIsRepaired(t *testing.T) {
+	const ruling = `{"rulings":[{"id":"x","ruling":"repaired","doubt":"fix","reason":"The fix went too far.","title":"You ask to ship.","impact":"One more message.","fix":FIXED}]}`
+	const good = `{"kind":"instruction","about":"It ships.","where":"global","text":"Ship when I say so."}`
+	r, runner := challengeWith(t, "patterns", oneFinding, strings.Replace(ruling, "FIXED", good, 1))
+	if len(r.Findings) != 1 || r.Findings[0].Fix.Text != "Ship when I say so." || r.Findings[0].Title != "You ask to ship." || r.Findings[0].Challenge.Established() {
+		t.Fatalf("got %+v", r)
+	}
+	if !strings.Contains(runner.challenge.Prompt, `kind "command"`) {
+		t.Error("the challenger is not told which fixes there are")
+	}
+
+	for name, bad := range map[string]string{
+		"a kind that is not for this area": `{"kind":"setting","about":"No.","where":"global","deny":["Bash(git push*)"]}`,
+		"nothing in it":                    `{"kind":"instruction","about":"No.","where":"global","text":""}`,
+	} {
+		if r, _ := challengeWith(t, "patterns", oneFinding, strings.Replace(ruling, "FIXED", bad, 1)); len(r.Findings) != 0 || len(r.Rejected) != 1 {
+			t.Errorf("%s: got %+v", name, r)
+		}
+	}
+
+	// A second opinion is about what was found, or it would never be settled.
+	l, _, _ := material()
+	in := investigate.Input{Library: l, Before: r}
+	runner = &answers{rulings: strings.Replace(ruling, "FIXED", good, 1)}
+	r, _, err := investigate.Again(t.Context(), runner, areaByID(t, "patterns"), in)
+	if err != nil || len(r.Findings) != 0 || strings.Contains(runner.challenge.Prompt, "repaired") || strings.Contains(string(runner.challenge.Schema), "repaired") {
+		t.Errorf("err = %v, got %+v", err, r)
 	}
 }

@@ -55,6 +55,21 @@ type Challenge struct {
 	Reason string `json:"reason"`
 	// Doubt is set if it was not confirmed, but is too serious to leave out.
 	Doubt bool `json:"doubt,omitempty"`
+	// Passed is in how many runs in a row it held up, as far as that matters.
+	Passed int `json:"passed,omitempty"`
+	// Failed is how many opinions in a row were against it since.
+	Failed int `json:"failed,omitempty"`
+}
+
+// EnoughOpinions is how many runs have to agree.
+const EnoughOpinions = 2
+
+// Passes returns Passed. One that was saved before these were counted held up once.
+func (c Challenge) Passes() int { return max(1, c.Passed) }
+
+// Established reports whether enough runs agreed that it holds.
+func (c *Challenge) Established() bool {
+	return c != nil && !c.Doubt && c.Passes() >= EnoughOpinions
 }
 
 // Evidence is one place something was seen.

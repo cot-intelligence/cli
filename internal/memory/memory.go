@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/cot-intelligence/cli/internal/change"
@@ -107,22 +106,14 @@ func (m *Memory) Scope(project string, days int) *Scope {
 	return s
 }
 
-// Replace records a new investigation of an area. An earlier security finding
-// stays even if the agent did not mention it this time: it may just have looked
-// elsewhere.
+// Replace records what is known about an area by now. A finding that is gone may
+// still be measured, to tell when the behavior fades.
 func (s *Scope) Replace(area string, at time.Time, result investigate.Result) {
-	var before []finding.Finding
 	if last := s.Areas[area]; last.Usable() {
-		before = last.Result.Findings
-	}
-	for _, old := range before {
-		switch {
-		case finding.Find(result.Findings, old.ID) != nil:
-		case slices.ContainsFunc(result.Rejected, func(x investigate.Rejection) bool { return x.ID == old.ID }):
-		case old.Security:
-			result.Findings = append(result.Findings, old)
-		case old.Measure != nil:
-			s.Past[old.ID] = old
+		for _, old := range last.Result.Findings {
+			if finding.Find(result.Findings, old.ID) == nil && old.Measure != nil && old.Challenge.Established() {
+				s.Past[old.ID] = old
+			}
 		}
 	}
 	s.Areas[area] = Investigation{Format: findingFormat, At: at, Result: result}

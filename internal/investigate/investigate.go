@@ -74,10 +74,10 @@ type Input struct {
 	Library *library.Library
 	// Local holds the findings of the local checks.
 	Local []finding.Finding
-	// Known holds what was found in this area before.
-	Known []finding.Finding
-	// SetAside holds what did not hold up before.
-	SetAside []Rejection
+	// Before is what is known about this area from earlier runs.
+	Before Result
+	// Done are the IDs of what the person has dealt with. It needs no opinion.
+	Done []string
 	// Fixed holds what the person has had cot fix, in any area.
 	Fixed []finding.Finding
 	// Projects are the directories that a fix can belong in.
@@ -95,6 +95,7 @@ func (in Input) doing(what string) {
 // Area has an agent investigate one area, and another try to prove it wrong.
 // Nothing comes out of here that was not challenged.
 func Area(ctx context.Context, runner Runner, a area.Area, in Input) (Result, float64, error) {
+	in.Before.Findings = in.known(a)
 	in.doing("starting")
 	reply, err := runner.Run(ctx, Task{System: system, Prompt: areaPrompt(a, in), Schema: areaSchema(a), Doing: in.doing})
 	if err != nil {
@@ -104,8 +105,12 @@ func Area(ctx context.Context, runner Runner, a area.Area, in Input) (Result, fl
 	if err := json.Unmarshal(reply.Output, &answer); err != nil {
 		return Result{}, reply.CostUSD, fmt.Errorf("the agent's answer could not be read: %w", err)
 	}
-	result, cost, err := challenge(ctx, runner, a, in, check(a, in, answer))
-	return result, reply.CostUSD + cost, err
+	found := check(a, in, answer)
+	now, cost, err := challenge(ctx, runner, a, in, found, toChallenge(a, in, found), true)
+	if err != nil {
+		return Result{}, reply.CostUSD + cost, err
+	}
+	return settle(in, now), reply.CostUSD + cost, nil
 }
 
 func areaPrompt(a area.Area, in Input) string {
@@ -134,17 +139,17 @@ func areaPrompt(a area.Area, in Input) string {
 		b.WriteString("\n")
 	}
 
-	if len(in.Known) > 0 {
+	if len(in.Before.Findings) > 0 {
 		b.WriteString("Found in an earlier run. Check whether each still holds, and keep its ID if you report it again:\n")
-		for _, f := range in.Known {
+		for _, f := range in.Before.Findings {
 			fmt.Fprintf(&b, "- %s: %s\n", f.ID, f.Title)
 		}
 		b.WriteString("\n")
 	}
 
-	if len(in.SetAside) > 0 {
+	if len(in.Before.Rejected) > 0 {
 		b.WriteString("Looked into before and found wrong or harmless. Do not report these again in any form, unless there is something new:\n")
-		for _, x := range in.SetAside {
+		for _, x := range in.Before.Rejected {
 			fmt.Fprintf(&b, "- %s: %s %s\n", x.ID, x.Title, x.Reason)
 		}
 		b.WriteString("\n")
@@ -243,6 +248,19 @@ type proposal struct {
 
 type object = map[string]any
 
+func fixSchema(a area.Area) object {
+	str := object{"type": "string"}
+	list := object{"type": "array", "items": str}
+	return object{
+		"type": "object", "required": []string{"kind", "about", "where"}, "additionalProperties": false,
+		"properties": object{
+			"kind":  object{"type": "string", "enum": a.Fixes},
+			"about": str, "where": str, "name": str, "text": str,
+			"deny": list, "ask": list,
+		},
+	}
+}
+
 func areaSchema(a area.Area) json.RawMessage {
 	str := object{"type": "string"}
 	record := func(required []string, properties object) object {
@@ -260,11 +278,7 @@ func areaSchema(a area.Area) json.RawMessage {
 				"pattern": str,
 				"in":      object{"type": "string", "enum": []library.Where{library.InMessages, library.InReplies, library.InTools}},
 			}),
-			"fix": record([]string{"kind", "about", "where"}, object{
-				"kind":  object{"type": "string", "enum": a.Fixes},
-				"about": str, "where": str, "name": str, "text": str,
-				"deny": list(str), "ask": list(str),
-			}),
+			"fix": fixSchema(a),
 		})),
 		"rejected_leads": list(record([]string{"id", "reason"}, object{"id": str, "reason": str})),
 	}))

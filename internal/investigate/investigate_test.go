@@ -224,7 +224,7 @@ func TestPromptCarriesLeadsAndHistory(t *testing.T) {
 	_, _, err := investigate.Area(t.Context(), runner, areaByID(t, "patterns"), investigate.Input{
 		Library: l,
 		Local:   []finding.Finding{{ID: "go-aheads", Area: "patterns"}, {ID: "secret-read", Area: "security"}},
-		Known:   []finding.Finding{{ID: "commit-and-push"}},
+		Before:  investigate.Result{Findings: []finding.Finding{{ID: "commit-and-push"}}},
 		Fixed:   []finding.Finding{{ID: "force-push", Fixed: time.Now()}},
 	})
 	if err != nil {
@@ -251,13 +251,14 @@ func TestCombine(t *testing.T) {
 	local := []finding.Finding{
 		{ID: "go-aheads", Area: "patterns", Sessions: 8}, {ID: "long-output", Area: "cost", Sessions: 3}, {ID: "unused-skills", Area: "skills"}, {ID: "secret-read", Area: "security", Security: true},
 	}
-	findings, setAside := investigate.Combine(local, map[string]investigate.Result{
+	combined := investigate.Combine(local, map[string]investigate.Result{
 		"patterns": {Findings: []finding.Finding{{ID: "go-aheads", Sessions: 5, Investigated: true}, {ID: "same"}}},
 		"agent":    {Findings: []finding.Finding{{ID: "same"}}},
 		"cost":     {Rejected: []investigate.Rejection{{ID: "long-output", Reason: "needed"}}},
 		"skills":   {Rejected: []investigate.Rejection{{ID: "unused-skills", Reason: "deliberate"}}},
 		"security": {Rejected: []investigate.Rejection{{ID: "secret-read", Reason: "trust me"}}},
 	})
+	findings, setAside := combined.Findings, combined.SetAside
 	if got := idList(findings); got != "go-aheads same same-agent unused-skills secret-read" {
 		t.Errorf("findings = %s", got)
 	}
@@ -289,7 +290,7 @@ func TestADangerIsNotHiddenByAnotherFix(t *testing.T) {
 		{"only one project", &finding.Fix{Kind: finding.Setting, Deny: []string{"a"}, Dir: "/w/shop"}, rules("a"), "kept other"},
 		{"no fix to lose", rules("a"), nil, "kept other"},
 	} {
-		ranked, _ := investigate.Verdict{Ranked: []investigate.Ranked{{ID: "kept", SameAs: []string{"other"}}}}.Apply(
+		ranked := investigate.Verdict{Ranked: []investigate.Ranked{{ID: "kept", SameAs: []string{"other"}}}}.Apply(
 			[]finding.Finding{{ID: "kept", Security: true, Fix: tt.kept}, {ID: "other", Security: true, Fix: tt.other}})
 		if got := idList(ranked); got != tt.want {
 			t.Errorf("%s: got %s, want %s", tt.name, got, tt.want)
@@ -301,9 +302,9 @@ func TestAnInstructionNeverReplacesAGuard(t *testing.T) {
 	strong := &finding.Fix{Kind: finding.Guard, Name: "short-output"}
 	local := []finding.Finding{{ID: "long-output", Area: "cost", Sessions: 3, Fix: strong}}
 	for kind, want := range map[finding.FixKind]finding.FixKind{finding.Instruction: finding.Guard, finding.Tool: finding.Tool} {
-		got, _ := investigate.Combine(local, map[string]investigate.Result{
+		got := investigate.Combine(local, map[string]investigate.Result{
 			"cost": {Findings: []finding.Finding{{ID: "long-output", Fix: &finding.Fix{Kind: kind}}}},
-		})
+		}).Findings
 		if got[0].Fix.Kind != want {
 			t.Errorf("%s: got %s, want %s", kind, got[0].Fix.Kind, want)
 		}
@@ -328,9 +329,9 @@ func TestTheTitleFitsTheFix(t *testing.T) {
 		{"the same guard, from an earlier run", &finding.Fix{Kind: finding.Guard, Name: "short-output"}, ours},
 		{"a fix of its own", &finding.Fix{Kind: finding.Tool, Name: "rtk"}, theirs},
 	} {
-		got, _ := investigate.Combine([]finding.Finding{lead}, map[string]investigate.Result{
+		got := investigate.Combine([]finding.Finding{lead}, map[string]investigate.Result{
 			"cost": {Findings: []finding.Finding{{ID: "long-output", Title: theirs, Impact: "Files stay.", Investigated: true, Fix: tt.fix}}},
-		})
+		}).Findings
 		f := got[0]
 		if f.Title != tt.want || !f.Investigated {
 			t.Errorf("%s: got %q", tt.name, f.Title)
@@ -343,7 +344,7 @@ func TestTheTitleFitsTheFix(t *testing.T) {
 
 func TestSavedQuotesAreHiddenAgain(t *testing.T) {
 	saved := []finding.Finding{{ID: "x", Evidence: []finding.Evidence{{Detail: "grep ghp_" + strings.Repeat("a1B2", 8)}}}}
-	got, _ := investigate.Combine(nil, map[string]investigate.Result{"security": {Findings: saved}})
+	got := investigate.Combine(nil, map[string]investigate.Result{"security": {Findings: saved}}).Findings
 	if d := got[0].Evidence[0].Detail; d != "grep [hidden]" {
 		t.Errorf("got %q", d)
 	}
@@ -352,27 +353,13 @@ func TestSavedQuotesAreHiddenAgain(t *testing.T) {
 func TestVerdict(t *testing.T) {
 	findings := []finding.Finding{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "s", Security: true}, {ID: "new"}}
 	v := investigate.Verdict{
-		Ranked:  []investigate.Ranked{{ID: "c", SameAs: []string{"b", "s"}}, {ID: "a"}, {ID: "invented", SameAs: []string{"a"}}},
-		Dropped: []investigate.Rejection{{ID: "d", Reason: "weak"}, {ID: "s", Reason: "trust me"}, {ID: "invented"}},
+		Ranked: []investigate.Ranked{{ID: "c", SameAs: []string{"b", "s"}}, {ID: "a"}, {ID: "invented", SameAs: []string{"a"}}},
 	}
-	ranked, setAside := v.Apply(findings)
-	if got := idList(ranked); got != "s c a new" {
+	ranked := v.Apply(findings)
+	if got := idList(ranked); got != "s c a d new" {
 		t.Errorf("ranked = %s, want security first and unmentioned ones last", got)
 	}
-	if len(setAside) != 1 || setAside[0].ID != "d" {
-		t.Errorf("set aside = %+v", setAside)
-	}
-	// A local check counted something real. Only another finding that says the
-	// same may take its place.
-	checked := []finding.Finding{{ID: "unused-skills"}, {ID: "go-aheads"}, {ID: "a"}}
-	ranked, _ = investigate.Verdict{
-		Ranked:  []investigate.Ranked{{ID: "a", SameAs: []string{"go-aheads"}}},
-		Dropped: []investigate.Rejection{{ID: "unused-skills", Reason: "reported elsewhere"}},
-	}.Apply(checked)
-	if got := idList(ranked); got != "a unused-skills" {
-		t.Errorf("ranked = %s", got)
-	}
-	if ranked, _ := (investigate.Verdict{}).Apply(findings); len(ranked) != len(findings) {
+	if ranked := (investigate.Verdict{}).Apply(findings); len(ranked) != len(findings) {
 		t.Error("lost findings without a verdict")
 	}
 }

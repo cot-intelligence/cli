@@ -97,6 +97,8 @@ type Report struct {
 	Findings []finding.Finding `json:"findings"`
 	// SetAside are findings an agent looked into and found harmless or weak.
 	SetAside []investigate.Rejection `json:"set_aside,omitempty"`
+	// Waiting are findings that held up once and need a second look.
+	Waiting []investigate.Rejection `json:"waiting,omitempty"`
 	// Faded are earlier findings that have become much rarer.
 	Faded []finding.Finding `json:"faded,omitempty"`
 	// Areas says when each area was last investigated.

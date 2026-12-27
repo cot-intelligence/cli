@@ -20,8 +20,10 @@ import (
 
 // fakeAgent finds one habit in the area of the person's patterns.
 type fakeAgent struct {
-	runs atomic.Int32
-	fail string
+	runs, challenges atomic.Int32
+	fail             string
+	// once has only the first challenge get an answer.
+	once bool
 	// refute has the finding fail when it is challenged.
 	refute bool
 }
@@ -34,6 +36,9 @@ func (a *fakeAgent) Run(_ context.Context, task investigate.Task) (investigate.R
 	out := `{"findings":[],"rejected_leads":[]}`
 	switch {
 	case strings.Contains(task.Prompt, "Try to prove these findings wrong"):
+		if a.challenges.Add(1) > 1 && a.once {
+			return investigate.Reply{}, errors.New("reached its spending limit")
+		}
 		out = `{"rulings":[{"id":"do-the-thing","ruling":"holds","reason":"You typed it in both."}]}`
 		if a.refute {
 			out = strings.NewReplacer("holds", "refuted", "You typed it in both.", "Only once.").Replace(out)
@@ -76,7 +81,11 @@ func newInvestigated(t *testing.T) (*machine, *fakeAgent) {
 
 func TestInvestigation(t *testing.T) {
 	m, agent := newInvestigated(t)
+	// The first run gets both opinions, so that it has something to show.
 	wantContains(t, m.mustRun("--ai"), "do-the-thing", "You keep asking for the thing.")
+	if n := agent.challenges.Load(); n != 2 {
+		t.Errorf("challenged %d times, want twice", n)
+	}
 
 	first := agent.runs.Load()
 	wantContains(t, m.mustRun("--ai"), "You keep asking for the thing.")
@@ -94,6 +103,24 @@ func TestInvestigation(t *testing.T) {
 	}
 	m.mustRun("dismiss", "--undo", "do-the-thing")
 	wantContains(t, m.mustRun("--no-ai"), "You keep asking for the thing.")
+}
+
+// TestASecondLookCanWait: if the first run cannot get both opinions, what it
+// found is not lost.
+func TestASecondLookCanWait(t *testing.T) {
+	m, agent := newInvestigated(t)
+	agent.once = true
+	out := m.mustRun("--ai")
+	wantContains(t, out, "1 more finding held up once")
+	if strings.Contains(out, "You keep asking") {
+		t.Error("shown after a single opinion")
+	}
+	agent.once = false
+	before := agent.runs.Load()
+	wantContains(t, m.mustRun("--ai"), "You keep asking for the thing.")
+	if n := agent.runs.Load() - before; n > 2 {
+		t.Errorf("%d runs for a second look, want one and the comparison", n)
+	}
 }
 
 func TestWhatDoesNotHoldUpIsLeftOut(t *testing.T) {

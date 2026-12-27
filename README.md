@@ -101,9 +101,10 @@ It looks at the last 30 days. These are patterns, not proof: press `w` to see wh
 
 1. **Local checks** count what can be counted, in seconds.
 2. **Your own Claude Code investigates**, if you agree. Eight agents each study one area.
-3. **Every finding is challenged.** Another agent, which did not write it, tries to prove it wrong: is it true, does it keep happening, did you ask for it, does it do harm, and does the fix end it? What does not hold up is left out.
-4. **`cot` checks their work.** Quotes must really exist, a permission rule must catch something that happened, and a fix must be safe to make. A session and its forks count as one conversation.
-5. **It remembers.** Next time it opens with what it knows, and only investigates again when there is enough new to see.
+3. **Every finding is challenged.** Another agent, which did not write it, tries to prove it wrong: is it true, does it keep happening, did you ask for it, does it do harm, and does the fix end it? What does not hold up is left out. If only the fix is off, it is corrected, and challenged again.
+4. **It takes two runs.** Agents judge differently each time, so a finding appears once it held up in two runs in a row, and goes only after two in a row speak against it. The first time, both happen at once. After that, the second look at something new comes the next time you start `cot`, and is much quicker. What `cot` counted itself needs one, and a danger shows at once, marked "Not certain".
+5. **`cot` checks their work.** Quotes must really exist, a permission rule must catch something that happened, and a fix must be safe to make. A session and its forks count as one conversation.
+6. **It remembers.** Next time it opens with what it knows, and only investigates again when there is enough new to see.
 
 A fix only ever adds something. It never loosens a permission, and leaves a file alone if it does not understand it. Community tools are the exception: Enter opens their page, and you decide.
 
