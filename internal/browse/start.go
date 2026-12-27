@@ -24,6 +24,10 @@ type Start struct {
 	Means func() string
 	// Missing returns the row that still needs a choice and why, if any.
 	Missing func() (id, why string)
+	// Reload, if set, reports whether the last choice needs the page to be made
+	// anew. Ask returns then, and After is the row to go on from.
+	Reload func() bool
+	After  string
 }
 
 // Ask shows the choices, and reports whether the person wants to go on.
@@ -57,7 +61,9 @@ type list struct {
 // newStarting begins at the button, or where a choice is missing.
 func newStarting(s Start) starting {
 	m := starting{Start: s, width: 80, height: 24, row: len(s.Rows())}
-	if id, why := s.Missing(); why != "" {
+	if s.After != "" {
+		m.row = m.rowOf(s.After) + 1
+	} else if id, why := s.Missing(); why != "" {
 		m.row = m.rowOf(id)
 	}
 	return m
@@ -91,7 +97,11 @@ func (m starting) press(key string) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	if m.list != nil {
-		return m.pressInList(key), nil
+		m = m.pressInList(key)
+		if m.list == nil && m.Reload != nil && m.Reload() {
+			return m, tea.Quit
+		}
+		return m, nil
 	}
 	rows := m.Rows()
 	switch key {
@@ -214,6 +224,11 @@ func (m starting) lines() []string {
 func (m starting) open(page *ui.Screen, row Setting, room int) {
 	found := m.matches()
 	search := m.list.search
+	if row.About != "" {
+		before := len(page.Lines())
+		page.Plain().Dim(row.About)
+		room -= len(page.Lines()) - before
+	}
 	switch {
 	case len(found) == 0:
 		page.Plain().Dim("  Nothing matches " + search + ".")

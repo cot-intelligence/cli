@@ -123,7 +123,7 @@ The first three are hooks in Claude Code's settings that run `cot` for a moment.
 
 ### Any harness, all sessions
 
-`cot` alone first asks three things: which project, whose sessions, and who analyzes them. Your usual choices are filled in, so Enter is enough. To change one, go to it and press Enter for a list. Type to search it. By default it studies the sessions of every coding agent together. Which one does the analysis is a separate choice, and you can change its model in the settings. Today that is Claude Code or OpenCode.
+`cot` alone first asks which project, whose sessions and how far back, and who analyzes them, with which model and usage limit. Your usual choices are filled in, so Enter is enough. To change one, go to it and press Enter for a list. Type to search it. By default it studies the sessions of every coding agent together. Which one does the analysis is a separate choice. Today that is Claude Code or OpenCode.
 
 Whichever you choose gets `cot`'s read-only tools and none of your plugins, servers and instructions. The answers are only as good as the model, and small ones may fail. If your plan runs out, the next start goes on with the rest. OpenCode studies one area at a time, since a whole investigation can use up a small plan, such as five hours of OpenCode Go.
 

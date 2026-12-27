@@ -93,7 +93,7 @@ func TestStartChoosesWhatIsStudied(t *testing.T) {
 func TestStartIsAYes(t *testing.T) {
 	m, agent := newStart(t)
 	m.starts(nil, false, func(s browse.Start) {
-		if id, _ := s.Missing(); id != "harness" || !strings.HasSuffix(rows(s), "All agents, ") {
+		if id, _ := s.Missing(); id != "harness" || !strings.HasSuffix(rows(s), "All agents, 30 days, ") {
 			t.Errorf("missing %q of %s", id, rows(s))
 		}
 		s.Set("harness", session.OpenCode)
@@ -115,11 +115,53 @@ func TestStartIsAYes(t *testing.T) {
 		t.Error("no agent was started")
 	}
 	m.starts(nil, true, func(s browse.Start) { // the next time it is chosen already
-		if id, why := s.Missing(); why != "" || !strings.HasSuffix(rows(s), session.OpenCode) {
+		if id, why := s.Missing(); why != "" || !strings.HasSuffix(rows(s), session.OpenCode+", acme/big, $10") {
 			t.Errorf("missing %q of %s", id, rows(s))
 		}
 	})
 	m.visit(func(browse.Content) {})
+}
+
+// TestStartHasSettings: the model, the period and the limit can be chosen there,
+// and are kept once the person starts.
+func TestStartHasSettings(t *testing.T) {
+	m := newMachine(t)
+	m.addSession("c", m.project, now.AddDate(0, 0, -2), "ls", 10)
+	m.addSession("old", m.project, now.AddDate(0, 0, -60), "ls", 10)
+	used := m.install(&watcher{}, session.ClaudeCode)
+	pages := 0
+	choose := func(start bool) func(io.Reader, io.Writer, browse.Start) (bool, error) {
+		return func(_ io.Reader, _ io.Writer, s browse.Start) (bool, error) {
+			if pages++; pages%2 == 1 {
+				wantContains(t, s.Means(), "1 session from the last 30 days")
+				s.Set("harness", session.ClaudeCode)
+				s.Set("model", "opus")
+				s.Set("run-budget", "$2")
+				s.Set("days", "90 days")
+				if !s.Reload() {
+					t.Error("another period needs other sessions")
+				}
+				return false, nil
+			}
+			// The page comes back with everything as it was chosen.
+			wantContains(t, s.Means(), "2 sessions from the last 90 days", "Anthropic (opus)", "$2 of usage")
+			if s.After != "days" || s.Reload() {
+				t.Errorf("after %q", s.After)
+			}
+			return start, nil
+		}
+	}
+	m.app.ask = choose(false)
+	m.visit(func(browse.Content) { t.Error("it went on") })
+	m.app.ask = choose(true)
+	m.visit(func(c browse.Content) {
+		if !strings.HasPrefix(c.Extent, "2 sessions, last 90 days") || value(c, "model") != "opus" || value(c, "run-budget") != "$2" || used.Model != "opus" {
+			t.Errorf("%s, model %s, limit %s, used %+v", c.Extent, value(c, "model"), value(c, "run-budget"), used)
+		}
+	})
+	if pages != 4 {
+		t.Errorf("%d pages", pages)
+	}
 }
 
 func TestStartWithQuickChecks(t *testing.T) {

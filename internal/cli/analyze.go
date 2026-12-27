@@ -24,15 +24,15 @@ func (a *app) analyze(cmd *cobra.Command, opts *options) error {
 	if err != nil {
 		return err
 	}
-	material, err := a.load(ctx, cmd.ErrOrStderr(), opts)
-	if err != nil {
-		return err
-	}
+	var material *analysis.Material
 	first := a.asksFirst(cmd)
 	if first {
-		if yes, err := a.chooseStart(cmd, out, opts, m, material); err != nil || !yes {
-			return err
-		}
+		material, err = a.chooseStart(cmd, opts, m)
+	} else {
+		material, err = a.load(ctx, cmd.ErrOrStderr(), opts)
+	}
+	if err != nil || material == nil {
+		return err
 	}
 	study, err := material.Study(opts.scope())
 	if err != nil {

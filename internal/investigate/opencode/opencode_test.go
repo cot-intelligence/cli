@@ -168,3 +168,10 @@ func TestLimitOfTheRun(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestRefusalSaysWhyFirst(t *testing.T) {
+	r, _ := fakeOpenCode(t, "1", `{"type":"error","sessionID":"ses_1","error":{"type":"provider.unknown","message":"Provider request failed with HTTP 403 (POST https://llm.example/v1)"}}`+"\n")
+	if _, err := r.Run(t.Context(), investigate.Task{Schema: []byte(schema)}); err == nil || !strings.HasPrefix(err.Error(), "HTTP 403 from the provider") {
+		t.Errorf("err = %v", err)
+	}
+}

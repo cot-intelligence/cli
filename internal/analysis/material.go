@@ -31,6 +31,9 @@ func (m Machine) Load(ctx context.Context, days int) (*Material, error) {
 	return &Material{m, days, loaded}, nil
 }
 
+// Days is how far back it goes.
+func (m *Material) Days() int { return m.days }
+
 // Here returns the project that cot was started in, or "" outside of one.
 func (m *Material) Here() (string, error) { return m.machine.project(Scope{}) }
 

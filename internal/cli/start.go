@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 
@@ -27,95 +26,211 @@ func (a *app) asksFirst(cmd *cobra.Command) bool {
 	return a.interactive && cmd.Flags().NFlag() == 0
 }
 
-// chooseStart lets the person choose what to study, and who does it. It reports
-// whether to go on. Only then their choice counts, as a yes to what the screen
-// said about it.
-func (a *app) chooseStart(cmd *cobra.Command, out io.Writer, opts *options, m *memory.Memory, material *analysis.Material) (bool, error) {
-	if material.Sessions("", "") == 0 {
-		return true, nil // the report says what to do
+// picks are what a person has chosen on the start page so far.
+type picks struct {
+	*app
+	opts     *options
+	material *analysis.Material
+	// settings are changed at once, but only saved when the person starts.
+	settings memory.Settings
+	projects []string
+	project  string
+	// agent is whose sessions to look at, and with who does it.
+	agent, with string
+	// ready are the harnesses that can investigate, and models what each offers.
+	ready  []choice
+	models map[string][]string
+	// changed is the row changed last.
+	changed string
+}
+
+// chooseStart lets the person choose what to study, and who does it, and reads
+// that. It returns nil if they leave. Only starting counts, as a yes to what
+// the page said about it.
+func (a *app) chooseStart(cmd *cobra.Command, opts *options, m *memory.Memory) (*analysis.Material, error) {
+	p := &picks{app: a, opts: opts, settings: m.Settings, models: map[string][]string{}}
+	for {
+		var err error
+		if p.material, err = a.load(cmd.Context(), cmd.ErrOrStderr(), opts); err != nil {
+			return nil, err
+		}
+		if p.changed == "" {
+			if p.material.Sessions("", "") == 0 {
+				return p.material, nil // the report says what to do
+			}
+			if err := p.begin(cmd, m); err != nil {
+				return nil, err
+			}
+		}
+		p.listProjects()
+		yes, err := a.ask(a.stdin, cmd.OutOrStdout(), p.page())
+		if err != nil {
+			return nil, err
+		}
+		if p.outdated() {
+			continue // another period has other sessions
+		}
+		if !yes {
+			return nil, nil
+		}
+		return p.material, p.start(m)
 	}
-	project, err := material.Here()
+}
+
+// begin chooses what the person most likely wants.
+func (p *picks) begin(cmd *cobra.Command, m *memory.Memory) error {
+	here, err := p.material.Here()
 	if err != nil {
-		return false, err
+		return err
 	}
-	if project != "" && material.Sessions(project, "") == 0 {
-		project = ""
+	if here != "" && p.material.Sessions(here, "") > 0 {
+		p.project = here
 	}
-	// One with every session, such as the home directory, is the same as all.
-	projects := slices.DeleteFunc(material.Projects(), func(p string) bool {
-		return p != project && material.Sessions(p, "") == material.Sessions("", "")
-	})
-	if project != "" { // where they are comes first
-		projects = append([]string{project}, slices.DeleteFunc(projects, func(p string) bool { return p == project })...)
-	}
-	projects = append([]string{""}, projects...)
-	agents := append([]string{""}, a.harnessNames()...)
-	ready := a.ready(cmd.Context(), m.Settings)
-
-	agent, with := "", ""
-	switch {
-	case m.Settings.NoAI:
-		with = quickOnly
-	case slices.Contains(m.Agreed, m.Settings.Harness) && slices.ContainsFunc(ready, func(c choice) bool { return c.Name == m.Settings.Harness }):
-		with = m.Settings.Harness // else a person has to choose it, as a yes
-	case len(ready) == 0:
-		with = quickOnly
-	}
-
-	start := browse.Start{
-		Title: "What should cot look at?", About: "cot finds what to improve, and fixes it for you",
-		Rows: func() []browse.Setting {
-			var who, receives []string
-			for _, c := range ready {
-				who, receives = append(who, c.Name), append(receives, c.receives())
-			}
-			inProject := func(p string) string { return text.Count(material.Sessions(p, agent), "session") }
-			ofAgent := func(name string) string { return text.Count(material.Sessions(project, name), "session") }
-			return []browse.Setting{
-				{ID: "project", Name: "Project", Value: projectName(project), Values: texts(projects, projectName), Remarks: texts(projects, inProject)},
-				{ID: "sessions", Name: "Sessions from", Value: agentName(agent), Values: texts(agents, agentName), Remarks: texts(agents, ofAgent)},
-				{ID: "harness", Name: "Analyzed by", Value: with, Values: append(who, quickOnly), Remarks: append(receives, "sends nothing")},
-			}
-		},
-		Set: func(id, value string) {
-			switch id {
-			case "project":
-				project = projects[slices.Index(texts(projects, projectName), value)]
-			case "sessions":
-				agent = agents[slices.Index(texts(agents, agentName), value)]
-			case "harness":
-				with = value
-			}
-		},
-		Means: func() string {
-			return fmt.Sprintf("%s from the last %s. ", text.Count(material.Sessions(project, agent), "session"), text.Count(int(opts.since), "day")) + meansOf(with, ready, opts)
-		},
-		Missing: func() (id, why string) {
-			switch {
-			case material.Sessions(project, agent) == 0:
-				return "sessions", "There are no sessions to look at. Choose others here."
-			case with == "":
-				return "harness", "Choose who analyzes your sessions first."
-			}
-			return "", ""
-		},
-	}
-	if yes, err := a.ask(a.stdin, out, start); err != nil || !yes {
-		return false, err
-	}
-
-	opts.project, opts.global, opts.sessions = project, project == "", sessionsOf(agent)
-	if with == "" {
-		return true, nil // the question about it follows
-	}
-	m.Settings.NoAI = with == quickOnly
-	for _, c := range ready {
-		if c.Name == with {
-			m.Settings.Harness = with
-			agree(m, c)
+	p.ready = p.app.ready(cmd.Context(), m.Settings)
+	for _, c := range p.ready {
+		models := c.Models(cmd.Context())
+		if !slices.Contains(models, c.model) {
+			models = append([]string{c.model}, models...)
+		}
+		p.models[c.Name] = models
+		if c.Name == m.Settings.Harness && slices.Contains(m.Agreed, c.Name) {
+			p.with = c.Name // else a person has to choose it, as a yes
 		}
 	}
-	return true, a.memory.Save(m)
+	if m.Settings.NoAI || len(p.ready) == 0 {
+		p.with = quickOnly
+	}
+	return nil
+}
+
+func (p *picks) listProjects() {
+	all := p.material.Sessions("", "")
+	// One with every session, such as the home directory, is the same as all.
+	others := slices.DeleteFunc(p.material.Projects(), func(dir string) bool {
+		return dir == p.project || p.material.Sessions(dir, "") == all
+	})
+	p.projects = []string{""}
+	if p.project != "" { // where they are comes first
+		p.projects = append(p.projects, p.project)
+	}
+	p.projects = append(p.projects, others...)
+}
+
+// outdated reports whether the material is not of the chosen period.
+func (p *picks) outdated() bool { return p.material.Days() != int(p.opts.since) }
+
+// chosen returns who analyzes, or nil if that is nobody or not known yet.
+func (p *picks) chosen() *choice {
+	for i := range p.ready {
+		if p.ready[i].Name == p.with {
+			return &p.ready[i]
+		}
+	}
+	return nil
+}
+
+func (p *picks) page() browse.Start {
+	return browse.Start{
+		Title: "What should cot look at?", About: "cot finds what to improve, and fixes it for you",
+		After: p.changed, Rows: p.rows, Set: p.set, Means: p.means, Missing: p.missing, Reload: p.outdated,
+	}
+}
+
+func (p *picks) rows() []browse.Setting {
+	sessions := func(project, agent string) string {
+		return text.Count(p.material.Sessions(project, agent), "session")
+	}
+	agents := append([]string{""}, p.harnessNames()...)
+	var who, receives []string
+	for _, c := range p.ready {
+		who, receives = append(who, c.Name), append(receives, c.receives())
+	}
+	rows := []browse.Setting{
+		{
+			ID: "project", Name: "Project", Value: projectName(p.project), Values: texts(p.projects, projectName),
+			Remarks: texts(p.projects, func(dir string) string { return sessions(dir, p.agent) }),
+		},
+		{
+			ID: "sessions", Name: "Sessions from", Value: agentName(p.agent), Values: texts(agents, agentName),
+			Remarks: texts(agents, func(name string) string { return sessions(p.project, name) }),
+		},
+		{ID: "days", Name: "Look back", Value: dayText(int(p.opts.since)), Values: texts(with(dayChoices, int(p.opts.since)), dayText)},
+		{ID: "harness", Name: "Analyzed by", Value: p.with, Values: append(who, quickOnly), Remarks: append(receives, "sends nothing")},
+	}
+	if c := p.chosen(); c != nil {
+		rows = append(
+			rows,
+			browse.Setting{ID: "model", Name: "Model", Value: c.model, Values: p.models[c.Name], Remarks: texts(p.models[c.Name], c.Provider), About: c.ModelHint},
+			browse.Setting{ID: "run-budget", Name: "Usage limit", Value: dollars(p.opts.runBudget), Values: texts(with(runBudgetChoices, p.opts.runBudget), dollars)},
+		)
+	}
+	return rows
+}
+
+// with returns the choices, and the present one if it is not among them.
+func with[T comparable](choices []T, present T) []T {
+	if slices.Contains(choices, present) {
+		return choices
+	}
+	return append([]T{present}, choices...)
+}
+
+func (p *picks) set(id, value string) {
+	p.changed = id
+	switch id {
+	case "project":
+		p.project = p.projects[slices.Index(texts(p.projects, projectName), value)]
+	case "sessions":
+		p.agent = ""
+		if value != allAgents {
+			p.agent = value
+		}
+	case "harness":
+		p.with = value
+	case "model":
+		if c := p.chosen(); c != nil {
+			c.model = value
+		}
+	case "days":
+		if i := slices.Index(texts(dayChoices, dayText), value); i >= 0 {
+			p.settings.Days = dayChoices[i]
+			p.opts.since, p.opts.usual = days(dayChoices[i]), days(dayChoices[i])
+		}
+	case "run-budget":
+		if i := slices.Index(texts(runBudgetChoices, dollars), value); i >= 0 {
+			p.settings.RunBudgetUSD = runBudgetChoices[i]
+			p.opts.runBudget = runBudgetChoices[i]
+		}
+	}
+}
+
+func (p *picks) missing() (id, why string) {
+	switch {
+	case p.material.Sessions(p.project, p.agent) == 0:
+		return "sessions", "There are no sessions to look at. Choose others here."
+	case p.with == "":
+		return "harness", "Choose who analyzes your sessions first."
+	}
+	return "", ""
+}
+
+func (p *picks) means() string {
+	return fmt.Sprintf("%s from the last %s. ", text.Count(p.material.Sessions(p.project, p.agent), "session"), text.Count(int(p.opts.since), "day")) + meansOf(p.with, p.ready, p.opts)
+}
+
+// start uses the choices for this run, and keeps those that are settings.
+func (p *picks) start(m *memory.Memory) error {
+	p.opts.project, p.opts.global, p.opts.sessions = p.project, p.project == "", sessionsOf(p.agent)
+	if p.with == "" {
+		return nil // the question about it follows
+	}
+	m.Settings = p.settings
+	m.Settings.NoAI = p.with == quickOnly
+	if c := p.chosen(); c != nil {
+		m.Settings.Harness = c.Name
+		agree(m, *c)
+	}
+	return p.memory.Save(m)
 }
 
 // meansOf says who gets to see the sessions, and what that can use up.

@@ -294,8 +294,14 @@ type failure struct {
 	RetryAfterMs int64 `json:"retryAfterMs"`
 }
 
+var httpStatus = regexp.MustCompile(`HTTP [45]\d\d`)
+
 func (f failure) asError() error {
 	if f.Type != goLimit && !investigate.IsPlanLimit(f.Message) {
+		// What matters comes first, since there is little room to show it.
+		if status := httpStatus.FindString(f.Message); status != "" {
+			return fmt.Errorf("%s from the provider: %s", status, f.Message)
+		}
 		return fmt.Errorf("OpenCode: %s", f.Message)
 	}
 	if f.RetryAfterMs > 0 {
