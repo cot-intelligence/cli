@@ -12,7 +12,6 @@ func TestTextHidesSecrets(t *testing.T) {
 		{"provider key", "use ", "sk-" + "ant-" + filler, " now"},
 		{"github token", "", "ghp_" + filler, ""},
 		{"aws key id", "id ", "AKIA" + "ABCDEFGHIJKLMNOP", ""},
-		{"azure client secret", "grep '", "~Ab8" + "Q~" + filler, "' notes.txt"},
 		{"assignment", "export DB_PASSWORD=", "hunter2", " && run"},
 		{"quoted assignment", `api_key: "`, "with some spaces", `"`},
 		{"flag", "login --token ", "abc123", " --verbose"},

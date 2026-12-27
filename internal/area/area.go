@@ -90,7 +90,7 @@ Never estimate money or time saved.`,
 	},
 	{
 		ID: "security", Name: "Security",
-		Checks: []string{"secret-read", "risky-command", "remote-script"},
+		Checks: []string{"secret-read", "risky-command"},
 		Brief: `What could expose a secret, destroy work or run untrusted code?
 - Are secrets typed into messages, printed by commands or written into files? They appear as [hidden].
 - Which risky commands ran without the person asking for them?

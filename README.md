@@ -159,8 +159,7 @@ Outside a terminal, `cot` prints a short list. `cot show <name>` prints one find
 | Name | Habit |
 |---|---|
 | `secret-read` | The agent opens files that usually hold secrets |
-| `risky-command` | The agent runs commands that can destroy work |
-| `remote-script` | The agent runs scripts straight from the internet |
+| `risky-command` | The agent runs commands that can destroy work or run unknown code |
 | `repeated-failure` | The agent repeats a failing step without changing anything |
 | `unchecked-edits` | The agent changes code and stops without checking it |
 | `long-output` | The agent reads very long command output |

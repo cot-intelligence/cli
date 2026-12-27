@@ -39,7 +39,7 @@ type result struct {
 }
 
 var detectors = []detector{
-	secretRead, riskyCommand, remoteScript,
+	secretRead, riskyCommand,
 	repeatedFailure, uncheckedEdits, longOutput,
 	goAhead, repeatedRequest, overlongSession, unusedSkills,
 }

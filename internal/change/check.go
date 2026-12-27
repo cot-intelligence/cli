@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/cot-intelligence/cli/internal/finding"
@@ -16,8 +15,7 @@ const (
 	// accepted, and to be followed by the agent.
 	maxInstruction = 600
 	maxDocument    = 3000
-	// maxRules leaves room for every built-in rule at once.
-	maxRules = 30
+	maxRules       = 12
 )
 
 var (
@@ -87,9 +85,6 @@ var (
 	// gluedFlag is a short flag that would also match the end of a word, as
 	// "*-f*" does in "half-finished".
 	gluedFlag = regexp.MustCompile(`^(Bash\(git .*)\*-([A-Za-z](?:[ *]|\)$))`)
-	// flagThenMore needs something after the flag, so on its own it misses a
-	// flag at the end, as in "git push -f".
-	flagThenMore = regexp.MustCompile(`^(Bash\(git .* --?[A-Za-z][A-Za-z-]*) \*\)$`)
 )
 
 // usableRules leaves out rules that do harm, and widens those for git, which
@@ -101,35 +96,22 @@ func usableRules(rules []string) []string {
 			continue
 		}
 		rule = gluedFlag.ReplaceAllString(rule, "$1* -$2")
-		rule = gitRule.ReplaceAllString(rule, "Bash(git *$1")
-		both := []string{rule}
-		if m := flagThenMore.FindStringSubmatch(rule); m != nil {
-			both = []string{m[1] + ")", rule}
-		}
-		for _, r := range both {
-			if !slices.Contains(usable, r) {
-				usable = append(usable, r)
-			}
-		}
+		usable = append(usable, gitRule.ReplaceAllString(rule, "Bash(git *$1"))
 	}
 	return usable
 }
 
 func checkRules(rules []string) error {
 	if len(rules) == 0 || len(rules) > maxRules {
-		return fmt.Errorf("it needs between 1 and %d rules", maxRules)
+		return errors.New("it needs between one and twelve rules")
 	}
 	for _, rule := range rules {
 		m := validRule.FindStringSubmatch(rule)
 		if m == nil || strings.Contains(rule, "[hidden]") {
 			return fmt.Errorf("%q is not a valid rule", rule)
 		}
-		// "Bash(git *)" and "Bash(rm -*)" would stop nearly everything, while
-		// "Bash(rm -* ~)" has few letters but says enough.
-		words := len(strings.Fields(strings.ReplaceAll(m[1], "*", " ")))
-		short := len(letters.FindAllString(m[1], -1)) < 3
-		isBash := strings.HasPrefix(rule, "Bash(")
-		if isBash && (words < 2 || short && words < 3) || !isBash && short {
+		// "Bash(git *)" would stop nearly everything.
+		if strings.HasPrefix(rule, "Bash(") && len(strings.Fields(strings.ReplaceAll(m[1], "*", " "))) < 2 || len(letters.FindAllString(m[1], -1)) < 3 {
 			return fmt.Errorf("%q would stop too much", rule)
 		}
 	}

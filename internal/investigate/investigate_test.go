@@ -108,8 +108,6 @@ func TestFixesAreChecked(t *testing.T) {
 		{"name that is taken", "patterns", `"kind":"command","name":"ship","text":"git push"`, "/my-ship git push"},
 		{"rules", "security", `"kind":"setting","ask":["Bash(git push*--force*)"]`, "/ ask first  Bash(git *push*--force*)"},
 		{"rules that stop everything", "agent", `"kind":"setting","deny":["Bash(*)"]`, "none"},
-		{"guard", "security", `"kind":"guard","name":"remote-script"`, "/remote-script before each shell command  cot looks for a download that goes straight into a shell"},
-		{"invented guard", "agent", `"kind":"guard","name":"rm -rf"`, "none"},
 		{"reviewed tool", "skills", `"kind":"tool","name":"rtk"`, "/rtk "},
 		{"invented tool", "skills", `"kind":"tool","name":"super-commit"`, "none"},
 		{"secret", "patterns", `"kind":"instruction","text":"login --token ghp_abcdefghijklmnopqrstuvwxyz0123456789"`, "none"},

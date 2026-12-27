@@ -14,14 +14,19 @@ var riskyCommand = detector{
 	id:       "risky-command",
 	subject:  finding.Agent,
 	security: true,
-	title:    "The agent runs commands that can destroy work.",
+	title:    "The agent runs commands that can destroy work or run unknown code.",
 	detect: func(in Input) result {
 		var found []finding.Evidence
 		causes := tally{}
-		eachCommand(in, func(s *session.Session, e session.Event, cmd *shell.Command) {
-			if why := risk(cmd); why != "" {
-				causes[why]++
-				found = append(found, evidence(s, e.Time, why+": "+strings.Join(cmd.Args, " ")))
+		eachCall(in, func(s *session.Session, e session.Event) {
+			if e.Call.Op != session.OpRun || !e.Call.Ran() {
+				return
+			}
+			for _, cmd := range shell.Parse(e.Call.Target) {
+				if why := risk(cmd); why != "" {
+					causes[why]++
+					found = append(found, evidence(s, e.Time, why+": "+strings.Join(cmd.Args, " ")))
+				}
 			}
 		})
 		return result{
@@ -33,59 +38,17 @@ var riskyCommand = detector{
 	},
 }
 
-// remoteScript is apart from riskyCommand because it needs another fix:
-// permission rules look at each command on its own, not at a pipe.
-var remoteScript = detector{
-	id:       "remote-script",
-	subject:  finding.Agent,
-	security: true,
-	title:    "The agent runs scripts straight from the internet.",
-	fix: &finding.Fix{
-		Kind: finding.Instruction, About: "The agent shows you a script before it runs it.",
-		Text: "Never pipe a download into a shell. Save the script, tell me what it does, and run it only after I say yes.",
-	},
-	detect: func(in Input) result {
-		var found []finding.Evidence
-		eachCommand(in, func(s *session.Session, e session.Event, cmd *shell.Command) {
-			if runsDownload(cmd) {
-				found = append(found, evidence(s, e.Time, strings.Join(cmd.Args, " ")+" | "+cmd.PipesTo.Program()))
-			}
-		})
-		return result{
-			evidence: found,
-			impact:   "Nobody has read such a script before it runs. Some may be ones you asked for.",
-		}
-	},
-}
-
-// eachCommand visits every shell command that ran.
-func eachCommand(in Input, visit func(*session.Session, session.Event, *shell.Command)) {
-	eachCall(in, func(s *session.Session, e session.Event) {
-		if e.Call.Op != session.OpRun || !e.Call.Ran() {
-			return
-		}
-		for _, cmd := range shell.Parse(e.Call.Target) {
-			visit(s, e, cmd)
-		}
-	})
-}
-
-// riskRules are the permission rules that catch each risk. They were tried with
-// Claude Code 2.1.347. "\*" is a star that was typed. No rule can match
-// "$HOME" or any other variable.
+// riskRules are the permission rules that catch each risk.
 var riskRules = []struct {
 	risk  string
 	rules []string
 }{
-	{"deletes a whole directory tree", []string{
-		`Bash(rm -* /)`, `Bash(rm -* /\*)`, `Bash(rm -* ~)`, `Bash(rm -* ~/)`, `Bash(rm -* ~/\*)`, `Bash(rm -* .)`,
-		`Bash(rm -* ./)`, `Bash(rm -* ./\*)`, `Bash(rm -* ..)`, `Bash(rm -* ../)`, `Bash(rm -* \*)`,
-	}},
-	{"overwrites remote history", []string{"Bash(git *push* --force)", "Bash(git *push* --force *)", "Bash(git *push* -f*)", "Bash(git *push* +*)"}},
-	{"discards uncommitted changes", []string{"Bash(git *reset*--hard*)", "Bash(git *checkout* .)", "Bash(git *restore .)", "Bash(git *restore --source* .)"}},
-	{"deletes untracked files", []string{"Bash(git *clean -*f*)"}},
-	{"lets every user change these files", []string{"Bash(chmod -* 777 *)", "Bash(chmod 777 -*)"}},
-	{"overwrites a disk", []string{"Bash(dd *of=/dev/disk*)", "Bash(dd *of=/dev/rdisk*)", "Bash(dd *of=/dev/sd*)", "Bash(dd *of=/dev/nvme*)"}},
+	{"deletes a whole directory tree", []string{"Bash(rm -rf ~*)", "Bash(rm -rf .)"}},
+	{"overwrites remote history", []string{"Bash(git *push*--force*)", "Bash(git *push* -f*)", "Bash(git *push* +*)"}},
+	{"discards uncommitted changes", []string{"Bash(git *reset*--hard*)", "Bash(git *checkout .)", "Bash(git *checkout -- .)", "Bash(git *restore .)"}},
+	{"deletes untracked files", []string{"Bash(git *clean*-*f*)"}},
+	{"lets every user change these files", []string{"Bash(chmod -R 777*)"}},
+	{"overwrites a disk", []string{"Bash(dd *of=/dev/*)"}},
 }
 
 // askBefore makes the agent ask before it does what was seen.
@@ -94,6 +57,13 @@ func askBefore(seen tally) *finding.Fix {
 	for _, r := range riskRules {
 		if seen[r.risk] > 0 {
 			fix.Ask = append(fix.Ask, r.rules...)
+		}
+	}
+	if len(fix.Ask) == 0 {
+		// Permission rules look at each command on its own, not at a pipe.
+		return &finding.Fix{
+			Kind: finding.Instruction, About: "The agent shows you a script before it runs it.",
+			Text: "Never pipe a download into a shell. Save the script, tell me what it does, and run it only after I say yes.",
 		}
 	}
 	return fix
@@ -111,6 +81,10 @@ func risk(c *shell.Command) string {
 		}
 	case "git":
 		return gitRisk(c)
+	case "curl", "wget":
+		if c.PipesTo != nil && shell.IsShell(c.PipesTo.Program()) && !slices.ContainsFunc(c.Operands(), isLocalURL) {
+			return "runs a script straight from the internet"
+		}
 	case "chmod":
 		if c.Has("recursive", "R") && slices.Contains(c.Operands(), "777") {
 			return "lets every user change these files"
@@ -162,11 +136,6 @@ func gitSubcommand(c *shell.Command) *shell.Command {
 		}
 	}
 	return nil
-}
-
-func runsDownload(c *shell.Command) bool {
-	return slices.Contains([]string{"curl", "wget"}, c.Program()) && c.PipesTo != nil &&
-		shell.IsShell(c.PipesTo.Program()) && !slices.ContainsFunc(c.Operands(), isLocalURL)
 }
 
 func isLocalURL(arg string) bool {
