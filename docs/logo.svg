@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 20" width="264" height="120" role="img" shape-rendering="crispEdges">
+<title>cot CLI</title>
+<!-- The logo of internal/ui/logo.go. A cell there is twice as high as wide. -->
+<path fill="#0f5b3e" d="M1 0h42v2h1v16h-1v2H1v-2H0V2h1z"/>
+<path fill="#fff" d="M32 2h5v2h-5zM32 4h4v2h-4zM8 6h6v2h-6zM20 6h6v2h-6zM29 6h9v2h-9zM6 8h4v2h-4zM12 8h3v2h-3zM18 8h4v2h-4zM24 8h4v6h-4zM31 8h5v2h-5zM5 10h4v6h-4zM17 10h4v6h-4zM31 10h4v2h-4zM30 12h5v2h-5zM13 14h1v2h-1zM23 14h4v2h-4zM30 14h4v2h-4zM7 16h6v2h-6zM19 16h6v2h-6zM31 16h5v2h-5z"/>
+<path fill="#c8f169" d="M37 14h3v4h-3z"/>
+</svg>

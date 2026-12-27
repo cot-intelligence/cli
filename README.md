@@ -1,6 +1,6 @@
 <div align="center">
 
-# cot CLI
+<img src="docs/logo.svg" width="264" alt="cot CLI">
 
 **Get more out of Claude Code.**<br>
 See what slows you and your agent down, and fix it with one key.
@@ -9,9 +9,9 @@ See what slows you and your agent down, and fix it with one key.
 
 [Install](#install) · [How it works](#how-it-works) · [Privacy](#privacy) · [cot.run](https://cot.run)
 
-<img src="docs/demo.gif" width="830" alt="cot lists five things to fix. For each one it shows the problem and the exact lines it would add. Pressing Enter fixes them one by one, until all are fixed.">
+<img src="docs/demo.gif" width="830" alt="cot lists five things to fix. For each one it shows the problem and the exact lines it would add. Pressing Enter fixes them one by one, until all are fixed. A bar at the bottom shows each key as it is pressed.">
 
-<sub>The real program, with invented projects and sessions.</sub>
+<sub>The real program, with invented projects and sessions. The bar at the bottom shows the keys being pressed.</sub>
 
 </div>
 
